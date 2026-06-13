@@ -1063,6 +1063,15 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/dashboard/financial-breakdown", async (_req, res) => {
+    try {
+      const data = await storage.getDashboardFinancialBreakdown();
+      res.json(data);
+    } catch (err: any) {
+      res.status(500).json({ message: err.message });
+    }
+  });
+
   // Patients – paginated endpoint (always returns { items, total })
   app.get("/api/patients-paginated", async (req, res) => {
     try {

@@ -264,6 +264,7 @@ export interface IStorage {
   clearActivityLogs(): Promise<void>;
 
   getDashboardStats(): Promise<any>;
+  getDashboardFinancialBreakdown(): Promise<any>;
   getRecentVisits(): Promise<any[]>;
   getRevenueChart(): Promise<any[]>;
   getServiceBreakdown(): Promise<any[]>;
@@ -1444,6 +1445,103 @@ export class DatabaseStorage implements IStorage {
       monthExpenses: Number(monthExpenses.total || 0).toFixed(2),
       patientTrend: 5,
       revenueTrend: 8,
+    };
+  }
+
+  async getDashboardFinancialBreakdown(): Promise<any> {
+    // --- totals ---
+    const [totalSalesRow] = await db.select({ total: sum(bills.total) }).from(bills);
+    const [totalExpensesRow] = await db.select({ total: sum(expenses.amount) }).from(expenses);
+    const [medicineCostRow] = await db.select({ total: sum(medicinePurchases.totalPrice) }).from(medicinePurchases);
+
+    const totalSales = Number(totalSalesRow.total || 0);
+    const totalExpenses = Number(totalExpensesRow.total || 0);
+    const medicineCost = Number(medicineCostRow.total || 0);
+    const profit = totalSales - totalExpenses - medicineCost;
+
+    // --- stock cost: sum(stockCount * perMedPrice) across all medicines ---
+    const allMeds = await db.select({
+      stockCount: medicines.stockCount,
+      perMedPrice: medicines.perMedPrice,
+      totalPurchasePrice: medicines.totalPurchasePrice,
+      quantity: medicines.quantity,
+    }).from(medicines);
+
+    let stockCost = 0;
+    let stockUnits = 0;
+    for (const m of allMeds) {
+      const qty = Number(m.stockCount || m.quantity || 0);
+      const price = Number(m.perMedPrice || 0);
+      stockCost += qty * price;
+      stockUnits += qty;
+    }
+
+    // --- payment breakdown from bills ---
+    const allBills = await db.select({
+      paymentMethod: bills.paymentMethod,
+      paidAmount: bills.paidAmount,
+      paymentSplits: bills.paymentSplits,
+    }).from(bills);
+
+    const paymentMap: Record<string, number> = {};
+    for (const bill of allBills) {
+      const splits = bill.paymentSplits as Array<{ method: string; amount: number }> | null;
+      if (splits && splits.length > 0) {
+        for (const s of splits) {
+          const key = (s.method || "cash").toLowerCase();
+          paymentMap[key] = (paymentMap[key] || 0) + Number(s.amount || 0);
+        }
+      } else {
+        const key = (bill.paymentMethod || "cash").toLowerCase();
+        paymentMap[key] = (paymentMap[key] || 0) + Number(bill.paidAmount || 0);
+      }
+    }
+
+    const METHOD_LABELS: Record<string, string> = {
+      cash: "Cash",
+      aba: "ABA",
+      acleda: "Acleda",
+      other_bank: "Other Bank",
+      card: "Card",
+      wechat: "WeChat Pay",
+      gpay: "GPay",
+    };
+
+    const paymentBreakdown = Object.entries(paymentMap)
+      .filter(([, amt]) => amt > 0)
+      .sort(([, a], [, b]) => b - a)
+      .map(([method, amount]) => ({
+        method,
+        label: METHOD_LABELS[method] || method,
+        amount: Number(amount.toFixed(2)),
+      }));
+
+    // --- medicine sales count (from bill items) ---
+    const billItems = await db.select({ items: bills.items }).from(bills);
+    let medicineSalesQty = 0;
+    let medicineSalesValue = 0;
+    for (const bill of billItems) {
+      const items = bill.items as Array<{ type?: string; itemType?: string; quantity?: number; price?: number; total?: number }> | null;
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          if ((item.type || item.itemType || "").toLowerCase().includes("medicine")) {
+            medicineSalesQty += Number(item.quantity || 0);
+            medicineSalesValue += Number(item.total || item.price || 0);
+          }
+        }
+      }
+    }
+
+    return {
+      totalSales: totalSales.toFixed(2),
+      totalExpenses: totalExpenses.toFixed(2),
+      medicineCost: medicineCost.toFixed(2),
+      profit: profit.toFixed(2),
+      stockCost: stockCost.toFixed(2),
+      stockUnits,
+      medicineSalesQty,
+      medicineSalesValue: medicineSalesValue.toFixed(2),
+      paymentBreakdown,
     };
   }
 
