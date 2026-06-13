@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/i18n";
 import { PageHeader } from "@/components/page-header";
@@ -60,6 +60,15 @@ export default function RegisterPatientPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState("");
+  const [generatedId, setGeneratedId] = useState("");
+
+  // Fetch auto-generated patient ID on mount
+  useEffect(() => {
+    fetch(getApiUrl("/api/patients/next-id"), { credentials: "include" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d?.patientId) setGeneratedId(d.patientId); })
+      .catch(() => {});
+  }, []);
   const [imageUrlInput, setImageUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
 
@@ -159,7 +168,7 @@ export default function RegisterPatientPage() {
     const name = `${form.firstName.trim()} ${form.lastName.trim()}`;
     const age = form.dateOfBirth ? ageFromDob(form.dateOfBirth) : null;
     createMutation.mutate({
-      patientId: `PAT-${String(Date.now()).slice(-6)}`,
+      patientId: generatedId || `PT-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`,
       name,
       firstName: form.firstName.trim(),
       lastName: form.lastName.trim(),

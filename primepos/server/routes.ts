@@ -1140,6 +1140,40 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/patients/next-id", async (_req, res) => {
+    try {
+      const patientId = await storage.getNextPatientIdStr();
+      res.json({ patientId });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/patients/:id/profile", requireAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const patient = await storage.getPatient(id);
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      const [visits, billsData, labData, apptData] = await Promise.all([
+        storage.getOpdVisitsFiltered({ patientId: id }),
+        storage.getBillsPaginated({ limit: 50, offset: 0, patientId: id }),
+        storage.getLabTestsPaginated({ limit: 50, offset: 0, patientId: id }).then(r => r.items).catch(() => []),
+        storage.getAppointmentsPaginated({ limit: 50, offset: 0 }).then(r => r.items.filter((a: any) => a.patientId === id)).catch(() => []),
+      ]);
+      res.json({
+        patient,
+        visits: visits.slice(0, 50),
+        bills: billsData.items || [],
+        labTests: labData,
+        appointments: apptData,
+        summary: {
+          totalVisits: visits.length,
+          totalBills: billsData.total || 0,
+          totalLabTests: (labData as any[]).length,
+          totalAppointments: (apptData as any[]).length,
+        },
+      });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
   app.post("/api/patients", async (req, res) => {
     try {
       const data = validateBody(insertPatientSchema, req.body);
@@ -3016,6 +3050,85 @@ export async function registerRoutes(
     } catch (err: any) {
       res.status(500).json({ message: err.message });
     }
+  });
+
+  /* ── Expiry Alerts ── */
+  app.get("/api/medicines/expiry-alerts", async (req, res) => {
+    try {
+      const days = parseInt((req.query.days as string) || "90", 10) || 90;
+      const allMeds = await storage.getMedicines();
+      const now = new Date();
+      const cutoff = new Date(now.getTime() + days * 86400000);
+      const alerts = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate);
+        return exp <= cutoff && exp >= now;
+      }).sort((a: any, b: any) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+      res.json(alerts);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  /* ── Low Stock Alerts ── */
+  app.get("/api/medicines/low-stock-alerts", async (req, res) => {
+    try {
+      const allMeds = await storage.getMedicines();
+      const alerts = allMeds.filter((m: any) => m.isActive && m.stockCount <= (m.reorderLevel ?? m.stockAlert ?? 10))
+        .sort((a: any, b: any) => a.stockCount - b.stockCount);
+      res.json(alerts);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  /* ── Pharmacy Report ── */
+  app.get("/api/pharmacy/report", async (req, res) => {
+    try {
+      const allMeds = await storage.getMedicines();
+      const purchases = await storage.getMedicinePurchases();
+      const totalItems = allMeds.length;
+      const totalStockValue = allMeds.reduce((s: number, m: any) => s + Number(m.totalPurchasePrice || 0), 0);
+      const totalSalesValue = allMeds.reduce((s: number, m: any) => s + (Number(m.sellingPriceLocal || 0) * (m.stockCount || 0)), 0);
+      const expiringIn30 = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate); const now = new Date();
+        const diff = (exp.getTime() - now.getTime()) / 86400000;
+        return diff >= 0 && diff <= 30;
+      }).length;
+      const expiringIn90 = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate); const now = new Date();
+        const diff = (exp.getTime() - now.getTime()) / 86400000;
+        return diff >= 0 && diff <= 90;
+      }).length;
+      const expired = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        return new Date(m.expiryDate) < new Date();
+      }).length;
+      const lowStockCount = allMeds.filter((m: any) => m.isActive && m.stockCount > 0 && m.stockCount <= (m.reorderLevel ?? m.stockAlert ?? 10)).length;
+      const outOfStock = allMeds.filter((m: any) => m.isActive && m.stockCount === 0).length;
+      const topByValue = [...allMeds]
+        .sort((a: any, b: any) => Number(b.totalPurchasePrice || 0) - Number(a.totalPurchasePrice || 0))
+        .slice(0, 10)
+        .map((m: any) => ({ id: m.id, name: m.name, category: m.category, stockCount: m.stockCount, purchaseValue: Number(m.totalPurchasePrice || 0), salesValue: Number(m.sellingPriceLocal || 0) * (m.stockCount || 0) }));
+      const recentPurchases = purchases.slice(0, 5);
+      const categoryBreakdown = allMeds.reduce((acc: any, m: any) => {
+        const cat = m.category || "Uncategorized";
+        if (!acc[cat]) acc[cat] = { count: 0, value: 0 };
+        acc[cat].count += 1;
+        acc[cat].value += Number(m.totalPurchasePrice || 0);
+        return acc;
+      }, {});
+      res.json({ totalItems, totalStockValue, totalSalesValue, expiringIn30, expiringIn90, expired, lowStockCount, outOfStock, topByValue, recentPurchases, categoryBreakdown });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  /* ── Dispensing (OPD prescriptions pending) ── */
+  app.get("/api/dispensing/pending", async (req, res) => {
+    try {
+      const visits = await storage.getOpdVisits();
+      const pending = visits.filter((v: any) =>
+        v.status === "active" && v.prescription && v.prescription.trim() !== ""
+      );
+      res.json(pending);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
   });
 
   app.post("/api/medicines", async (req, res) => {
@@ -5301,6 +5414,248 @@ export async function registerRoutes(
       console.error("[due] getPatientsDueSummaryStats (dues alias) error:", err?.message ?? err);
       res.status(500).json({ message: err?.message ?? "Failed to load due statistics" });
     }
+  });
+
+  /* ═══════════════════════════════════════════════════════
+     OPERATION THEATRE
+  ═══════════════════════════════════════════════════════ */
+  app.get("/api/ot/next-id", requireAuth, async (_req, res) => {
+    try { res.json({ bookingId: await storage.getNextOtBookingId() }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/bookings", requireAuth, async (req, res) => {
+    try {
+      const rows = await storage.getOtBookings({
+        search: (req.query.search as string) || undefined,
+        status: (req.query.status as string) || undefined,
+        fromDate: (req.query.fromDate as string) || undefined,
+        toDate: (req.query.toDate as string) || undefined,
+      });
+      res.json(rows);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/bookings/:id", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.getOtBookingById(Number(req.params.id));
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.post("/api/ot/bookings", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.createOtBooking(req.body);
+      res.status(201).json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.put("/api/ot/bookings/:id", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.updateOtBooking(Number(req.params.id), req.body);
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.delete("/api/ot/bookings/:id", requireAuth, async (req, res) => {
+    try {
+      await storage.deleteOtBooking(Number(req.params.id));
+      res.json({ success: true });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/bookings/:id/consumables", requireAuth, async (req, res) => {
+    try { res.json(await storage.getOtConsumables(Number(req.params.id))); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.post("/api/ot/consumables", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createOtConsumable(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.delete("/api/ot/consumables/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteOtConsumable(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/incidents", requireAuth, async (req, res) => {
+    try {
+      const bookingId = req.query.bookingId ? Number(req.query.bookingId) : undefined;
+      res.json(await storage.getOtIncidents(bookingId));
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.post("/api/ot/incidents", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createOtIncident(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.delete("/api/ot/incidents/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteOtIncident(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // ── Maternity & Gynae Routes ──────────────────────────────────────────────
+
+  // Cases
+  app.get("/api/maternity/cases", requireAuth, async (req, res) => {
+    try { res.json(await storage.getMaternityCases()); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.get("/api/maternity/cases/:id", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.getMaternityCase(Number(req.params.id));
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/cases", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createMaternityCase(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.put("/api/maternity/cases/:id", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.updateMaternityCase(Number(req.params.id), req.body);
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/cases/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteMaternityCase(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // ANC Visits
+  app.get("/api/maternity/anc-visits", requireAuth, async (req, res) => {
+    try { res.json(await storage.getAncVisits(req.query.caseId ? Number(req.query.caseId) : undefined)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/anc-visits", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createAncVisit(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.put("/api/maternity/anc-visits/:id", requireAuth, async (req, res) => {
+    try { res.json(await storage.updateAncVisit(Number(req.params.id), req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/anc-visits/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteAncVisit(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // Fetal Monitoring
+  app.get("/api/maternity/fetal-monitoring", requireAuth, async (req, res) => {
+    try { res.json(await storage.getFetalMonitoring(req.query.caseId ? Number(req.query.caseId) : undefined)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/fetal-monitoring", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createFetalMonitoring(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/fetal-monitoring/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteFetalMonitoring(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // Deliveries
+  app.get("/api/maternity/deliveries", requireAuth, async (req, res) => {
+    try { res.json(await storage.getDeliveryRecords(req.query.caseId ? Number(req.query.caseId) : undefined)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/deliveries", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createDeliveryRecord(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.put("/api/maternity/deliveries/:id", requireAuth, async (req, res) => {
+    try { res.json(await storage.updateDeliveryRecord(Number(req.params.id), req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/deliveries/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteDeliveryRecord(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // Newborns
+  app.get("/api/maternity/newborns", requireAuth, async (req, res) => {
+    try { res.json(await storage.getNewborns(req.query.caseId ? Number(req.query.caseId) : undefined)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/newborns", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createNewborn(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.put("/api/maternity/newborns/:id", requireAuth, async (req, res) => {
+    try { res.json(await storage.updateNewborn(Number(req.params.id), req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/newborns/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteNewborn(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // Postnatal Follow-ups
+  app.get("/api/maternity/postnatal", requireAuth, async (req, res) => {
+    try { res.json(await storage.getPostnatalFollowups(req.query.caseId ? Number(req.query.caseId) : undefined)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/postnatal", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createPostnatalFollowup(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.put("/api/maternity/postnatal/:id", requireAuth, async (req, res) => {
+    try { res.json(await storage.updatePostnatalFollowup(Number(req.params.id), req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/postnatal/:id", requireAuth, async (req, res) => {
+    try { await storage.deletePostnatalFollowup(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // Bills
+  app.get("/api/maternity/bills", requireAuth, async (req, res) => {
+    try { res.json(await storage.getMaternityBills(req.query.caseId ? Number(req.query.caseId) : undefined)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.post("/api/maternity/bills", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createMaternityBill(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.put("/api/maternity/bills/:id", requireAuth, async (req, res) => {
+    try { res.json(await storage.updateMaternityBill(Number(req.params.id), req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+  app.delete("/api/maternity/bills/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteMaternityBill(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  // Dashboard summary
+  app.get("/api/maternity/dashboard", requireAuth, async (req, res) => {
+    try {
+      const [cases, anc, deliveries, newbornsData, postnatal, bills] = await Promise.all([
+        storage.getMaternityCases(),
+        storage.getAncVisits(),
+        storage.getDeliveryRecords(),
+        storage.getNewborns(),
+        storage.getPostnatalFollowups(),
+        storage.getMaternityBills(),
+      ]);
+      res.json({
+        totalCases: cases.length,
+        activeCases: cases.filter((c: any) => c.status === "anc" || c.status === "admitted").length,
+        deliveredCount: cases.filter((c: any) => c.status === "delivered").length,
+        highRisk: cases.filter((c: any) => c.riskLevel === "high").length,
+        totalAncVisits: anc.length,
+        totalDeliveries: deliveries.length,
+        csectionCount: deliveries.filter((d: any) => d.deliveryType === "C-section").length,
+        totalNewborns: newbornsData.length,
+        scheduledFollowups: postnatal.filter((p: any) => p.status === "scheduled").length,
+        totalBillRevenue: bills.reduce((s: number, b: any) => s + Number(b.totalAmount || 0), 0),
+      });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
   });
 
   // Unmatched /api routes -> 404 JSON (avoid SPA fallback)

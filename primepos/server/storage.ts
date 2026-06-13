@@ -38,6 +38,16 @@ import {
   patientMonitorDevices, patientMonitorReadings,
   type InsertPatientMonitorDevice, type PatientMonitorDevice,
   type InsertPatientMonitorReading, type PatientMonitorReading,
+  otBookings, type InsertOtBooking, type OtBooking,
+  otConsumables, type InsertOtConsumable, type OtConsumable,
+  otIncidents, type InsertOtIncident, type OtIncident,
+  maternityCases, type InsertMaternityCase, type MaternityCase,
+  ancVisits, type InsertAncVisit, type AncVisit,
+  fetalMonitoring, type InsertFetalMonitoring, type FetalMonitoring,
+  deliveryRecords, type InsertDeliveryRecord, type DeliveryRecord,
+  newborns, type InsertNewborn, type Newborn,
+  postnatalFollowups, type InsertPostnatalFollowup, type PostnatalFollowup,
+  maternityBills, type InsertMaternityBill, type MaternityBill,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -263,6 +273,49 @@ export interface IStorage {
   createActivityLog(log: InsertActivityLog): Promise<ActivityLog>;
   clearActivityLogs(): Promise<void>;
 
+  /* OT */
+  getOtBookings(params?: { search?: string; status?: string; fromDate?: string; toDate?: string }): Promise<OtBooking[]>;
+  getOtBookingById(id: number): Promise<OtBooking | undefined>;
+  createOtBooking(data: InsertOtBooking): Promise<OtBooking>;
+  updateOtBooking(id: number, data: Partial<InsertOtBooking>): Promise<OtBooking | undefined>;
+  deleteOtBooking(id: number): Promise<void>;
+  getOtConsumables(bookingId: number): Promise<OtConsumable[]>;
+  createOtConsumable(data: InsertOtConsumable): Promise<OtConsumable>;
+  deleteOtConsumable(id: number): Promise<void>;
+  getOtIncidents(bookingId?: number): Promise<OtIncident[]>;
+  createOtIncident(data: InsertOtIncident): Promise<OtIncident>;
+  deleteOtIncident(id: number): Promise<void>;
+  // Maternity
+  getMaternityCases(): Promise<MaternityCase[]>;
+  getMaternityCase(id: number): Promise<MaternityCase | undefined>;
+  createMaternityCase(data: InsertMaternityCase): Promise<MaternityCase>;
+  updateMaternityCase(id: number, data: Partial<InsertMaternityCase>): Promise<MaternityCase | undefined>;
+  deleteMaternityCase(id: number): Promise<void>;
+  getAncVisits(caseId?: number): Promise<AncVisit[]>;
+  createAncVisit(data: InsertAncVisit): Promise<AncVisit>;
+  updateAncVisit(id: number, data: Partial<InsertAncVisit>): Promise<AncVisit | undefined>;
+  deleteAncVisit(id: number): Promise<void>;
+  getFetalMonitoring(caseId?: number): Promise<FetalMonitoring[]>;
+  createFetalMonitoring(data: InsertFetalMonitoring): Promise<FetalMonitoring>;
+  deleteFetalMonitoring(id: number): Promise<void>;
+  getDeliveryRecords(caseId?: number): Promise<DeliveryRecord[]>;
+  createDeliveryRecord(data: InsertDeliveryRecord): Promise<DeliveryRecord>;
+  updateDeliveryRecord(id: number, data: Partial<InsertDeliveryRecord>): Promise<DeliveryRecord | undefined>;
+  deleteDeliveryRecord(id: number): Promise<void>;
+  getNewborns(caseId?: number): Promise<Newborn[]>;
+  createNewborn(data: InsertNewborn): Promise<Newborn>;
+  updateNewborn(id: number, data: Partial<InsertNewborn>): Promise<Newborn | undefined>;
+  deleteNewborn(id: number): Promise<void>;
+  getPostnatalFollowups(caseId?: number): Promise<PostnatalFollowup[]>;
+  createPostnatalFollowup(data: InsertPostnatalFollowup): Promise<PostnatalFollowup>;
+  updatePostnatalFollowup(id: number, data: Partial<InsertPostnatalFollowup>): Promise<PostnatalFollowup | undefined>;
+  deletePostnatalFollowup(id: number): Promise<void>;
+  getMaternityBills(caseId?: number): Promise<MaternityBill[]>;
+  createMaternityBill(data: InsertMaternityBill): Promise<MaternityBill>;
+  updateMaternityBill(id: number, data: Partial<InsertMaternityBill>): Promise<MaternityBill | undefined>;
+  deleteMaternityBill(id: number): Promise<void>;
+  getNextOtBookingId(): Promise<string>;
+
   getDashboardStats(): Promise<any>;
   getDashboardFinancialBreakdown(): Promise<any>;
   getRecentVisits(): Promise<any[]>;
@@ -426,6 +479,23 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return Object.fromEntries(byPatient);
+  }
+
+  async getNextPatientIdStr(): Promise<string> {
+    const year = new Date().getFullYear();
+    const prefix = `PT-${year}-`;
+    const [last] = await db
+      .select({ pid: patients.patientId })
+      .from(patients)
+      .where(sql`${patients.patientId} LIKE ${prefix + "%"}`)
+      .orderBy(desc(patients.patientId))
+      .limit(1);
+    let seq = 1;
+    if (last?.pid) {
+      const num = parseInt(last.pid.replace(prefix, ""), 10);
+      if (!isNaN(num)) seq = num + 1;
+    }
+    return `${prefix}${String(seq).padStart(5, "0")}`;
   }
 
   async createPatient(patient: InsertPatient): Promise<Patient> {
@@ -1434,6 +1504,15 @@ export class DatabaseStorage implements IStorage {
     const [monthBills] = await db.select({ total: sum(bills.total) }).from(bills).where(gte(bills.createdAt, monthStart));
     const [monthExpenses] = await db.select({ total: sum(expenses.amount) }).from(expenses).where(gte(expenses.date, monthStart.toISOString().split('T')[0]));
 
+    const [pendingLabCount] = await db
+      .select({ count: count() })
+      .from(labTests)
+      .where(sql`${labTests.status} IN ('pending','ordered','in_progress') OR ${labTests.status} IS NULL`);
+    const [todayApptCount] = await db
+      .select({ count: count() })
+      .from(appointments)
+      .where(sql`DATE(${appointments.appointmentDate}) = CURRENT_DATE`);
+
     return {
       totalPatients: patientCount.count,
       totalMedicines: medicineCount.count,
@@ -1445,6 +1524,8 @@ export class DatabaseStorage implements IStorage {
       monthExpenses: Number(monthExpenses.total || 0).toFixed(2),
       patientTrend: 5,
       revenueTrend: 8,
+      pendingLabTests: Number(pendingLabCount?.count ?? 0),
+      todayAppointments: Number(todayApptCount?.count ?? 0),
     };
   }
 
@@ -2583,6 +2664,195 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return results;
+  }
+  /* ── OT Implementation ────────────────────────────── */
+  async getNextOtBookingId(): Promise<string> {
+    const [last] = await db.select({ id: otBookings.bookingId }).from(otBookings)
+      .orderBy(desc(otBookings.id)).limit(1);
+    if (!last) return "OT-001";
+    const num = parseInt(last.id.replace(/\D/g, ""), 10) || 0;
+    return `OT-${String(num + 1).padStart(3, "0")}`;
+  }
+
+  async getOtBookings(params: { search?: string; status?: string; fromDate?: string; toDate?: string } = {}): Promise<OtBooking[]> {
+    let query = db.select().from(otBookings) as any;
+    const conditions: any[] = [];
+    if (params.status && params.status !== "all") conditions.push(eq(otBookings.status, params.status));
+    if (params.fromDate) conditions.push(gte(otBookings.scheduledDate, params.fromDate));
+    if (params.toDate) conditions.push(lte(otBookings.scheduledDate, params.toDate));
+    if (conditions.length) query = query.where(and(...conditions));
+    const rows: OtBooking[] = await query.orderBy(desc(otBookings.createdAt));
+    if (params.search) {
+      const s = params.search.toLowerCase();
+      return rows.filter((r: OtBooking) =>
+        r.patientName.toLowerCase().includes(s) ||
+        r.procedureName.toLowerCase().includes(s) ||
+        r.bookingId.toLowerCase().includes(s) ||
+        (r.surgeonName || "").toLowerCase().includes(s)
+      );
+    }
+    return rows;
+  }
+
+  async getOtBookingById(id: number): Promise<OtBooking | undefined> {
+    const [row] = await db.select().from(otBookings).where(eq(otBookings.id, id));
+    return row;
+  }
+
+  async createOtBooking(data: InsertOtBooking): Promise<OtBooking> {
+    const [row] = await db.insert(otBookings).values(data).returning();
+    return row;
+  }
+
+  async updateOtBooking(id: number, data: Partial<InsertOtBooking>): Promise<OtBooking | undefined> {
+    const [row] = await db.update(otBookings).set(data).where(eq(otBookings.id, id)).returning();
+    return row;
+  }
+
+  async deleteOtBooking(id: number): Promise<void> {
+    await db.delete(otConsumables).where(eq(otConsumables.bookingId, id));
+    await db.delete(otIncidents).where(eq(otIncidents.bookingId, id));
+    await db.delete(otBookings).where(eq(otBookings.id, id));
+  }
+
+  async getOtConsumables(bookingId: number): Promise<OtConsumable[]> {
+    return db.select().from(otConsumables).where(eq(otConsumables.bookingId, bookingId)).orderBy(desc(otConsumables.createdAt));
+  }
+
+  async createOtConsumable(data: InsertOtConsumable): Promise<OtConsumable> {
+    const [row] = await db.insert(otConsumables).values(data).returning();
+    return row;
+  }
+
+  async deleteOtConsumable(id: number): Promise<void> {
+    await db.delete(otConsumables).where(eq(otConsumables.id, id));
+  }
+
+  async getOtIncidents(bookingId?: number): Promise<OtIncident[]> {
+    if (bookingId) return db.select().from(otIncidents).where(eq(otIncidents.bookingId, bookingId)).orderBy(desc(otIncidents.createdAt));
+    return db.select().from(otIncidents).orderBy(desc(otIncidents.createdAt));
+  }
+
+  async createOtIncident(data: InsertOtIncident): Promise<OtIncident> {
+    const [row] = await db.insert(otIncidents).values(data).returning();
+    return row;
+  }
+
+  async deleteOtIncident(id: number): Promise<void> {
+    await db.delete(otIncidents).where(eq(otIncidents.id, id));
+  }
+
+  // ── Maternity ──────────────────────────────────────────────────────────────
+
+  async getMaternityCases(): Promise<MaternityCase[]> {
+    return db.select().from(maternityCases).orderBy(desc(maternityCases.createdAt));
+  }
+  async getMaternityCase(id: number): Promise<MaternityCase | undefined> {
+    const [row] = await db.select().from(maternityCases).where(eq(maternityCases.id, id));
+    return row;
+  }
+  async createMaternityCase(data: InsertMaternityCase): Promise<MaternityCase> {
+    const [row] = await db.insert(maternityCases).values(data).returning();
+    return row;
+  }
+  async updateMaternityCase(id: number, data: Partial<InsertMaternityCase>): Promise<MaternityCase | undefined> {
+    const [row] = await db.update(maternityCases).set({ ...data, updatedAt: new Date() } as any).where(eq(maternityCases.id, id)).returning();
+    return row;
+  }
+  async deleteMaternityCase(id: number): Promise<void> {
+    await db.delete(maternityCases).where(eq(maternityCases.id, id));
+  }
+
+  async getAncVisits(caseId?: number): Promise<AncVisit[]> {
+    if (caseId) return db.select().from(ancVisits).where(eq(ancVisits.caseId, caseId)).orderBy(desc(ancVisits.visitDate));
+    return db.select().from(ancVisits).orderBy(desc(ancVisits.visitDate));
+  }
+  async createAncVisit(data: InsertAncVisit): Promise<AncVisit> {
+    const [row] = await db.insert(ancVisits).values(data).returning();
+    return row;
+  }
+  async updateAncVisit(id: number, data: Partial<InsertAncVisit>): Promise<AncVisit | undefined> {
+    const [row] = await db.update(ancVisits).set(data as any).where(eq(ancVisits.id, id)).returning();
+    return row;
+  }
+  async deleteAncVisit(id: number): Promise<void> {
+    await db.delete(ancVisits).where(eq(ancVisits.id, id));
+  }
+
+  async getFetalMonitoring(caseId?: number): Promise<FetalMonitoring[]> {
+    if (caseId) return db.select().from(fetalMonitoring).where(eq(fetalMonitoring.caseId, caseId)).orderBy(desc(fetalMonitoring.recordDate));
+    return db.select().from(fetalMonitoring).orderBy(desc(fetalMonitoring.recordDate));
+  }
+  async createFetalMonitoring(data: InsertFetalMonitoring): Promise<FetalMonitoring> {
+    const [row] = await db.insert(fetalMonitoring).values(data).returning();
+    return row;
+  }
+  async deleteFetalMonitoring(id: number): Promise<void> {
+    await db.delete(fetalMonitoring).where(eq(fetalMonitoring.id, id));
+  }
+
+  async getDeliveryRecords(caseId?: number): Promise<DeliveryRecord[]> {
+    if (caseId) return db.select().from(deliveryRecords).where(eq(deliveryRecords.caseId, caseId)).orderBy(desc(deliveryRecords.deliveryDate));
+    return db.select().from(deliveryRecords).orderBy(desc(deliveryRecords.deliveryDate));
+  }
+  async createDeliveryRecord(data: InsertDeliveryRecord): Promise<DeliveryRecord> {
+    const [row] = await db.insert(deliveryRecords).values(data).returning();
+    return row;
+  }
+  async updateDeliveryRecord(id: number, data: Partial<InsertDeliveryRecord>): Promise<DeliveryRecord | undefined> {
+    const [row] = await db.update(deliveryRecords).set(data as any).where(eq(deliveryRecords.id, id)).returning();
+    return row;
+  }
+  async deleteDeliveryRecord(id: number): Promise<void> {
+    await db.delete(deliveryRecords).where(eq(deliveryRecords.id, id));
+  }
+
+  async getNewborns(caseId?: number): Promise<Newborn[]> {
+    if (caseId) return db.select().from(newborns).where(eq(newborns.caseId, caseId)).orderBy(desc(newborns.birthDate));
+    return db.select().from(newborns).orderBy(desc(newborns.birthDate));
+  }
+  async createNewborn(data: InsertNewborn): Promise<Newborn> {
+    const [row] = await db.insert(newborns).values(data).returning();
+    return row;
+  }
+  async updateNewborn(id: number, data: Partial<InsertNewborn>): Promise<Newborn | undefined> {
+    const [row] = await db.update(newborns).set(data as any).where(eq(newborns.id, id)).returning();
+    return row;
+  }
+  async deleteNewborn(id: number): Promise<void> {
+    await db.delete(newborns).where(eq(newborns.id, id));
+  }
+
+  async getPostnatalFollowups(caseId?: number): Promise<PostnatalFollowup[]> {
+    if (caseId) return db.select().from(postnatalFollowups).where(eq(postnatalFollowups.caseId, caseId)).orderBy(desc(postnatalFollowups.followupDate));
+    return db.select().from(postnatalFollowups).orderBy(desc(postnatalFollowups.followupDate));
+  }
+  async createPostnatalFollowup(data: InsertPostnatalFollowup): Promise<PostnatalFollowup> {
+    const [row] = await db.insert(postnatalFollowups).values(data).returning();
+    return row;
+  }
+  async updatePostnatalFollowup(id: number, data: Partial<InsertPostnatalFollowup>): Promise<PostnatalFollowup | undefined> {
+    const [row] = await db.update(postnatalFollowups).set(data as any).where(eq(postnatalFollowups.id, id)).returning();
+    return row;
+  }
+  async deletePostnatalFollowup(id: number): Promise<void> {
+    await db.delete(postnatalFollowups).where(eq(postnatalFollowups.id, id));
+  }
+
+  async getMaternityBills(caseId?: number): Promise<MaternityBill[]> {
+    if (caseId) return db.select().from(maternityBills).where(eq(maternityBills.caseId, caseId)).orderBy(desc(maternityBills.billDate));
+    return db.select().from(maternityBills).orderBy(desc(maternityBills.billDate));
+  }
+  async createMaternityBill(data: InsertMaternityBill): Promise<MaternityBill> {
+    const [row] = await db.insert(maternityBills).values(data).returning();
+    return row;
+  }
+  async updateMaternityBill(id: number, data: Partial<InsertMaternityBill>): Promise<MaternityBill | undefined> {
+    const [row] = await db.update(maternityBills).set(data as any).where(eq(maternityBills.id, id)).returning();
+    return row;
+  }
+  async deleteMaternityBill(id: number): Promise<void> {
+    await db.delete(maternityBills).where(eq(maternityBills.id, id));
   }
 }
 

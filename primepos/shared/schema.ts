@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, numeric, boolean, timestamp, date, jsonb } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, numeric, boolean, timestamp, date, jsonb, serial } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -111,11 +111,15 @@ export const medicines = pgTable("medicines", {
   stockCount: integer("stock_count").notNull().default(0),
   totalStock: integer("total_stock").notNull().default(0),
   stockAlert: integer("stock_alert").notNull().default(10),
+  reorderLevel: integer("reorder_level").default(10),
   imageUrl: text("image_url"),
   quantity: integer("quantity").notNull().default(0),
   unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull().default("0"),
   sellingPrice: numeric("selling_price", { precision: 10, scale: 2 }).notNull().default("0"),
   isActive: boolean("is_active").notNull().default(true),
+  rackLocation: text("rack_location"),
+  brandName: text("brand_name"),
+  barcode: text("barcode"),
 });
 
 export const insertMedicineSchema = createInsertSchema(medicines).omit({ id: true } as any);
@@ -701,6 +705,213 @@ export type PatientMonitorDevice = typeof patientMonitorDevices.$inferSelect;
 export const insertPatientMonitorReadingSchema = createInsertSchema(patientMonitorReadings).omit({ id: true } as any);
 export type InsertPatientMonitorReading = z.infer<typeof insertPatientMonitorReadingSchema>;
 export type PatientMonitorReading = typeof patientMonitorReadings.$inferSelect;
+
+/* ── Operation Theatre ──────────────────────────────────── */
+export const otBookings = pgTable("ot_bookings", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  bookingId: text("booking_id").notNull().unique(),
+  patientId: integer("patient_id"),
+  patientName: text("patient_name").notNull(),
+  procedureName: text("procedure_name").notNull(),
+  otRoom: text("ot_room"),
+  scheduledDate: text("scheduled_date").notNull(),
+  scheduledTime: text("scheduled_time"),
+  surgeonName: text("surgeon_name"),
+  anesthetistName: text("anesthetist_name"),
+  anesthesiaType: text("anesthesia_type"),
+  otTeam: jsonb("ot_team"),
+  consentForm: boolean("consent_form").default(false),
+  anesthesiaNotes: text("anesthesia_notes"),
+  preOpVitals: jsonb("pre_op_vitals"),
+  startTime: text("start_time"),
+  endTime: text("end_time"),
+  durationMinutes: integer("duration_minutes"),
+  recoveryRoom: text("recovery_room"),
+  postOpNotes: text("post_op_notes"),
+  dischargeNotes: text("discharge_notes"),
+  roomCharge: numeric("room_charge", { precision: 10, scale: 2 }).default("0"),
+  surgeonFee: numeric("surgeon_fee", { precision: 10, scale: 2 }).default("0"),
+  anesthetistFee: numeric("anesthetist_fee", { precision: 10, scale: 2 }).default("0"),
+  consumablesCost: numeric("consumables_cost", { precision: 10, scale: 2 }).default("0"),
+  totalBillAmount: numeric("total_bill_amount", { precision: 10, scale: 2 }).default("0"),
+  status: text("status").notNull().default("scheduled"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertOtBookingSchema = createInsertSchema(otBookings).omit({ id: true, createdAt: true } as any);
+export type InsertOtBooking = z.infer<typeof insertOtBookingSchema>;
+export type OtBooking = typeof otBookings.$inferSelect;
+
+export const otConsumables = pgTable("ot_consumables", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  bookingId: integer("booking_id").references(() => otBookings.id),
+  itemName: text("item_name").notNull(),
+  category: text("category").default("general"),
+  quantity: integer("quantity").notNull().default(1),
+  unitCost: numeric("unit_cost", { precision: 10, scale: 2 }).default("0"),
+  totalCost: numeric("total_cost", { precision: 10, scale: 2 }).default("0"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertOtConsumableSchema = createInsertSchema(otConsumables).omit({ id: true, createdAt: true } as any);
+export type InsertOtConsumable = z.infer<typeof insertOtConsumableSchema>;
+export type OtConsumable = typeof otConsumables.$inferSelect;
+
+export const otIncidents = pgTable("ot_incidents", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  bookingId: integer("booking_id").references(() => otBookings.id),
+  incidentType: text("incident_type").default("complication"),
+  severity: text("severity").default("low"),
+  description: text("description").notNull(),
+  actionTaken: text("action_taken"),
+  reportedBy: text("reported_by"),
+  occurredAt: text("occurred_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertOtIncidentSchema = createInsertSchema(otIncidents).omit({ id: true, createdAt: true } as any);
+export type InsertOtIncident = z.infer<typeof insertOtIncidentSchema>;
+export type OtIncident = typeof otIncidents.$inferSelect;
+
+// ── Maternity & Gynae ──────────────────────────────────────────────────────
+
+export const maternityCases = pgTable("maternity_cases", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id"),
+  patientName: text("patient_name").notNull(),
+  phone: text("phone"),
+  age: integer("age"),
+  bloodGroup: text("blood_group"),
+  lmp: text("lmp"),
+  edd: text("edd"),
+  gravida: integer("gravida").default(1),
+  para: integer("para").default(0),
+  riskLevel: text("risk_level").default("normal"),
+  doctorName: text("doctor_name"),
+  status: text("status").default("anc"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+export const insertMaternityCaseSchema = createInsertSchema(maternityCases).omit({ id: true, createdAt: true, updatedAt: true } as any);
+export type InsertMaternityCase = z.infer<typeof insertMaternityCaseSchema>;
+export type MaternityCase = typeof maternityCases.$inferSelect;
+
+export const ancVisits = pgTable("anc_visits", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull(),
+  visitDate: text("visit_date").notNull(),
+  trimester: integer("trimester"),
+  weight: numeric("weight", { precision: 6, scale: 2 }),
+  bpSystolic: integer("bp_systolic"),
+  bpDiastolic: integer("bp_diastolic"),
+  fundalHeight: numeric("fundal_height", { precision: 5, scale: 1 }),
+  fetalHeartRate: integer("fetal_heart_rate"),
+  urineProtein: text("urine_protein"),
+  urineGlucose: text("urine_glucose"),
+  hemoglobin: numeric("hemoglobin", { precision: 5, scale: 2 }),
+  nextVisitDate: text("next_visit_date"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertAncVisitSchema = createInsertSchema(ancVisits).omit({ id: true, createdAt: true } as any);
+export type InsertAncVisit = z.infer<typeof insertAncVisitSchema>;
+export type AncVisit = typeof ancVisits.$inferSelect;
+
+export const fetalMonitoring = pgTable("fetal_monitoring", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull(),
+  recordDate: text("record_date").notNull(),
+  fetalHeartRate: integer("fetal_heart_rate"),
+  kickCountPerHour: integer("kick_count_per_hour"),
+  ctgResult: text("ctg_result"),
+  movementsInHour: integer("movements_in_hour"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertFetalMonitoringSchema = createInsertSchema(fetalMonitoring).omit({ id: true, createdAt: true } as any);
+export type InsertFetalMonitoring = z.infer<typeof insertFetalMonitoringSchema>;
+export type FetalMonitoring = typeof fetalMonitoring.$inferSelect;
+
+export const deliveryRecords = pgTable("delivery_records", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull(),
+  deliveryDate: text("delivery_date").notNull(),
+  deliveryTime: text("delivery_time"),
+  deliveryType: text("delivery_type").notNull(),
+  gestationalAge: integer("gestational_age"),
+  placentaWeight: numeric("placenta_weight", { precision: 6, scale: 2 }),
+  complications: text("complications"),
+  doctorName: text("doctor_name"),
+  assistantName: text("assistant_name"),
+  anesthesiaType: text("anesthesia_type"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertDeliveryRecordSchema = createInsertSchema(deliveryRecords).omit({ id: true, createdAt: true } as any);
+export type InsertDeliveryRecord = z.infer<typeof insertDeliveryRecordSchema>;
+export type DeliveryRecord = typeof deliveryRecords.$inferSelect;
+
+export const newborns = pgTable("newborns", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull(),
+  deliveryRecordId: integer("delivery_record_id"),
+  babyId: text("baby_id"),
+  babyName: text("baby_name"),
+  gender: text("gender"),
+  birthDate: text("birth_date").notNull(),
+  birthTime: text("birth_time"),
+  birthWeight: numeric("birth_weight", { precision: 5, scale: 3 }),
+  birthLength: numeric("birth_length", { precision: 5, scale: 1 }),
+  headCircumference: numeric("head_circum", { precision: 5, scale: 1 }),
+  apgar1min: integer("apgar_1min"),
+  apgar5min: integer("apgar_5min"),
+  bloodGroup: text("blood_group"),
+  vaccinationStarted: boolean("vaccination_started").default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertNewbornSchema = createInsertSchema(newborns).omit({ id: true, createdAt: true } as any);
+export type InsertNewborn = z.infer<typeof insertNewbornSchema>;
+export type Newborn = typeof newborns.$inferSelect;
+
+export const postnatalFollowups = pgTable("postnatal_followups", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull(),
+  followupDate: text("followup_date").notNull(),
+  followupType: text("followup_type").default("both"),
+  status: text("status").default("scheduled"),
+  motherWeight: numeric("mother_weight", { precision: 6, scale: 2 }),
+  motherBp: text("mother_bp"),
+  babyWeight: numeric("baby_weight", { precision: 5, scale: 3 }),
+  babyVaccines: text("baby_vaccines"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertPostnatalFollowupSchema = createInsertSchema(postnatalFollowups).omit({ id: true, createdAt: true } as any);
+export type InsertPostnatalFollowup = z.infer<typeof insertPostnatalFollowupSchema>;
+export type PostnatalFollowup = typeof postnatalFollowups.$inferSelect;
+
+export const maternityBills = pgTable("maternity_bills", {
+  id: serial("id").primaryKey(),
+  caseId: integer("case_id").notNull(),
+  billDate: text("bill_date").notNull(),
+  billNo: text("bill_no"),
+  packageType: text("package_type"),
+  baseAmount: numeric("base_amount", { precision: 10, scale: 2 }).default("0"),
+  additionalItems: text("additional_items"),
+  discount: numeric("discount", { precision: 10, scale: 2 }).default("0"),
+  tax: numeric("tax", { precision: 10, scale: 2 }).default("0"),
+  totalAmount: numeric("total_amount", { precision: 10, scale: 2 }).default("0"),
+  paymentStatus: text("payment_status").default("pending"),
+  paymentMethod: text("payment_method"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+export const insertMaternityBillSchema = createInsertSchema(maternityBills).omit({ id: true, createdAt: true } as any);
+export type InsertMaternityBill = z.infer<typeof insertMaternityBillSchema>;
+export type MaternityBill = typeof maternityBills.$inferSelect;
 
 /**
  * Session table used by connect-pg-simple. Included in schema so drizzle-kit push

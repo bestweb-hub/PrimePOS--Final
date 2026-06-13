@@ -107,6 +107,7 @@ export function canDelete(permissions: PermissionMap | null | undefined, moduleK
 /** Sidebar URL to permission module. Packages/sample-collections map to parent modules. */
 export const NAV_TO_MODULE: Record<string, PermissionModuleKey> = {
   "/": "dashboard",
+  "/core-system": "dashboard",
   "/billing": "make_payment",
   "/opd": "opd",
   "/prescriptions": "opd",
@@ -126,6 +127,12 @@ export const NAV_TO_MODULE: Record<string, PermissionModuleKey> = {
   // HRM page uses dashboard permissions so all logged-in users can see it
   "/hrm": "dashboard",
   "/patient-monitor": "opd",
+  "/operation-theatre": "opd",
+  "/maternity": "opd",
+  "/laboratory": "lab_tests",
+  "/diagnosis-centre": "lab_tests",
+  "/xray": "lab_tests",
+  "/ultrasound": "lab_tests",
   "/staff": "user_role",
   "/authentication": "authentication",
   "/integrations": "integrations",

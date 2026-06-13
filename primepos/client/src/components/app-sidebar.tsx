@@ -5,7 +5,7 @@ import {
   Receipt, Landmark, TrendingUp, UserCog, Settings,
   Cable, BarChart3, Activity, FlaskConical, CalendarCheck,
   UserRound, DollarSign, Shield, Heart, LogOut, ShoppingBag,
-  TestTubes, Monitor, ChevronDown, Clock,
+  TestTubes, Monitor, ChevronDown, Clock, Scissors, Layers, Scan, MonitorPlay,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import {
@@ -28,17 +28,19 @@ import { Separator } from "@/components/ui/separator";
 
 const mainItems = [
   { i18nKey: "sidebar.dashboard", url: "/", icon: LayoutDashboard, iconColor: "text-blue-500" },
+  { i18nKey: "sidebar.coreSystem", url: "/core-system", icon: Layers, iconColor: "text-indigo-500" },
   { i18nKey: "sidebar.hrm", url: "/hrm", icon: Activity, iconColor: "text-indigo-500" },
   { i18nKey: "sidebar.makePayment", url: "/billing", icon: FileText, iconColor: "text-amber-500" },
   { i18nKey: "sidebar.opdManagement", url: "/opd", icon: Stethoscope, iconColor: "text-emerald-500" },
   { i18nKey: "sidebar.prescriptions", url: "/prescriptions", icon: FileText, iconColor: "text-teal-500" },
-  { i18nKey: "sidebar.appointments", url: "/appointments", icon: CalendarCheck, iconColor: "text-violet-500" },
-  { i18nKey: "sidebar.services", url: "/services", icon: Activity, iconColor: "text-pink-500" },
-  { i18nKey: "sidebar.packages", url: "/packages", icon: ShoppingBag, iconColor: "text-fuchsia-500" },
-  { i18nKey: "sidebar.labTests", url: "/lab-tests", icon: FlaskConical, iconColor: "text-cyan-500" },
-  { i18nKey: "sidebar.sampleCollections", url: "/sample-collections", icon: TestTubes, iconColor: "text-teal-500" },
   { i18nKey: "sidebar.medicines", url: "/medicines", icon: Pill, iconColor: "text-orange-500" },
   { i18nKey: "sidebar.doctorManagement", url: "/doctors", icon: UserRound, iconColor: "text-teal-500" },
+  { i18nKey: "sidebar.operationTheatre", url: "/operation-theatre", icon: Scissors, iconColor: "text-rose-600" },
+  { i18nKey: "sidebar.maternity", url: "/maternity", icon: Heart, iconColor: "text-pink-500" },
+  { i18nKey: "sidebar.laboratory", url: "/laboratory", icon: FlaskConical, iconColor: "text-amber-500" },
+  { i18nKey: "sidebar.diagnosisCentre", url: "/diagnosis-centre", icon: Activity, iconColor: "text-rose-500" },
+  { i18nKey: "sidebar.xray", url: "/xray", icon: Scan, iconColor: "text-sky-500" },
+  { i18nKey: "sidebar.ultrasound", url: "/ultrasound", icon: MonitorPlay, iconColor: "text-emerald-500" },
 ];
 
 const deviceItems = [

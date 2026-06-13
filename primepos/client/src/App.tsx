@@ -37,6 +37,13 @@ import HrmPage from "@/pages/hrm";
 import PatientMonitorPage from "@/pages/patient-monitor";
 import AuthenticationPage from "@/pages/authentication";
 import SignInPage from "@/pages/sign-in";
+import OperationTheatrePage from "@/pages/operation-theatre";
+import MaternityPage from "@/pages/maternity";
+import CoreSystemPage from "@/pages/core-system";
+import LaboratoryPage from "@/pages/laboratory";
+import DiagnosisCentrePage from "@/pages/diagnosis-centre";
+import XRayPage from "@/pages/xray";
+import UltrasoundPage from "@/pages/ultrasound";
 import { canView, NAV_TO_MODULE } from "@shared/permissions";
 import { AuthProvider } from "@/contexts/auth-context";
 import { NotificationProvider } from "@/contexts/notification-context";
@@ -74,6 +81,12 @@ function Router({ currentUser }: { currentUser: any }) {
       <Route path="/lab-tests" component={LabTestsPage} />
       <Route path="/sample-collections" component={SampleCollectionsPage} />
       <Route path="/medicines" component={MedicinesPage} />
+      <Route path="/maternity" component={MaternityPage} />
+      <Route path="/core-system" component={CoreSystemPage} />
+      <Route path="/laboratory" component={LaboratoryPage} />
+      <Route path="/diagnosis-centre" component={DiagnosisCentrePage} />
+      <Route path="/xray" component={XRayPage} />
+      <Route path="/ultrasound" component={UltrasoundPage} />
       <Route path="/expenses" component={ExpensesPage} />
       <Route path="/bank" component={BankTransactionsPage} />
       <Route path="/due-management" component={DueManagementPage} />
@@ -87,6 +100,7 @@ function Router({ currentUser }: { currentUser: any }) {
       <Route path="/salary" component={SalaryPage} />
       <Route path="/hrm" component={HrmPage} />
       <Route path="/patient-monitor" component={PatientMonitorPage} />
+      <Route path="/operation-theatre" component={OperationTheatrePage} />
       <Route path="/authentication" component={AuthenticationPage} />
       <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
