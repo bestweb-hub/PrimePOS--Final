@@ -217,15 +217,16 @@ export default function Dashboard() {
           <SectionHeading icon={Wallet} label="Sales & Financial Overview" gradient={{ from:"#059669", to:"#0891b2" }} />
 
           {/* Row A: key numbers */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-3">
             <GradientCard title="Total Sales" value={`$${fin?.totalSales??"0.00"}`} sub="All-time revenue" icon={Receipt} gradient={{ from:"#059669",to:"#0891b2" }} />
             <GradientCard
               title="Net Profit" value={`${profitPos?"+":"-"}$${Math.abs(profitNum).toFixed(2)}`}
               sub={profitPos?"Surplus":"Loss this period"} icon={TrendingUp}
               gradient={profitPos ? { from:"#6366f1",to:"#8b5cf6" } : { from:"#f43f5e",to:"#ec4899" }}
             />
-            <GradientCard title="Total Expenses" value={`$${fin?.totalExpenses??"0.00"}`} sub="All outflows" icon={Banknote} gradient={{ from:"#f59e0b",to:"#ef4444" }} />
-            <GradientCard title="Medicine Cost" value={`$${fin?.medicineCost??"0.00"}`} sub="Purchases total" icon={ShoppingCart} gradient={{ from:"#8b5cf6",to:"#ec4899" }} />
+            <GradientCard title="Total Expenses" value={`$${fin?.totalExpenses??"0.00"}`} sub="Operating costs" icon={Banknote} gradient={{ from:"#f59e0b",to:"#ef4444" }} />
+            <GradientCard title="Staff Salary" value={`$${fin?.totalSalary??"0.00"}`} sub="Total salary paid" icon={Users} gradient={{ from:"#0ea5e9",to:"#6366f1" }} />
+            <GradientCard title="Medicine Purchase" value={`$${fin?.totalMedicinePurchase??"0.00"}`} sub="Total purchase cost" icon={ShoppingCart} gradient={{ from:"#8b5cf6",to:"#ec4899" }} />
           </div>
 
           {/* Row B: payment breakdown + stock */}

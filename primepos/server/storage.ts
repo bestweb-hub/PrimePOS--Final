@@ -1453,11 +1453,13 @@ export class DatabaseStorage implements IStorage {
     const [totalSalesRow] = await db.select({ total: sum(bills.total) }).from(bills);
     const [totalExpensesRow] = await db.select({ total: sum(expenses.amount) }).from(expenses);
     const [medicineCostRow] = await db.select({ total: sum(medicinePurchases.totalPrice) }).from(medicinePurchases);
+    const [totalSalaryRow] = await db.select({ total: sum(salaries.netSalary) }).from(salaries);
 
     const totalSales = Number(totalSalesRow.total || 0);
     const totalExpenses = Number(totalExpensesRow.total || 0);
     const medicineCost = Number(medicineCostRow.total || 0);
-    const profit = totalSales - totalExpenses - medicineCost;
+    const totalSalary = Number(totalSalaryRow.total || 0);
+    const profit = totalSales - totalExpenses - medicineCost - totalSalary;
 
     // --- stock cost: sum(stockCount * perMedPrice) across all medicines ---
     const allMeds = await db.select({
@@ -1536,6 +1538,8 @@ export class DatabaseStorage implements IStorage {
       totalSales: totalSales.toFixed(2),
       totalExpenses: totalExpenses.toFixed(2),
       medicineCost: medicineCost.toFixed(2),
+      totalMedicinePurchase: medicineCost.toFixed(2),
+      totalSalary: totalSalary.toFixed(2),
       profit: profit.toFixed(2),
       stockCost: stockCost.toFixed(2),
       stockUnits,
