@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FileText, Printer, Pill, Stethoscope, MoreVertical, Filter, Pencil, Plus, X, Trash2, Eye } from "lucide-react";
+import { FileText, Printer, Pill, Stethoscope, MoreVertical, Filter, Pencil, Plus, X, Trash2, Eye, ChevronRight, Copy, History, QrCode, Smartphone, UserCheck, BellRing, FlaskConical, BookTemplate, Scan, ArrowRight, ClipboardList, Microscope } from "lucide-react";
 import { useLocation } from "wouter";
 import { apiRequest, queryClient, getApiUrl, normalizePaginatedResponse } from "@/lib/queryClient";
 import { printPrescription, type PrescriptionLine } from "@/lib/prescription-print";
@@ -388,149 +388,323 @@ export default function PrescriptionsPage() {
     <div className="flex flex-col h-full">
       <PageHeader
         title="Prescriptions"
-        description="View and print prescriptions. Use filters for date range and doctor."
+        description="Digital prescription writing, medicine management, print & share"
         actions={
           canAdd ? (
-          <Button variant="default" onClick={() => setLocation("/opd")} className="bg-gradient-to-r from-emerald-600 to-teal-600">
-            <FileText className="h-4 w-4 mr-1.5" /> New prescription (OPD)
+          <Button variant="default" onClick={() => setLocation("/opd")} className="bg-gradient-to-r from-violet-600 to-purple-600">
+            <Plus className="h-4 w-4 mr-1.5" /> New Prescription
           </Button>
           ) : null
         }
       />
 
       <div className="flex flex-col flex-1 min-h-0">
-        <div className="flex-1 overflow-auto p-4 space-y-4">
-        {/* Filters */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
-              <Filter className="h-4 w-4" /> Filters
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-end gap-4">
-            <div className="space-y-1">
-              <Label className="text-xs">From date</Label>
-              <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-40" />
+        <div className="flex-1 overflow-auto p-4 md:p-6 space-y-5">
+
+          {/* ── Purple Banner ── */}
+          <div className="relative overflow-hidden rounded-2xl p-5 text-white shadow-lg"
+            style={{ background: "linear-gradient(135deg,#7c3aed 0%,#6d28d9 50%,#4c1d95 100%)" }}>
+            <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full" style={{ background: "rgba(255,255,255,0.07)" }} />
+            <div className="pointer-events-none absolute right-24 bottom-0 h-32 w-32 rounded-full" style={{ background: "rgba(255,255,255,0.04)" }} />
+            <div className="flex items-center gap-4 mb-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 shrink-0">
+                <FileText className="h-7 w-7 text-white" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold leading-tight">Prescription Module</h2>
+                <p className="text-white/70 text-sm mt-0.5">Digital prescription writing, medicine management, print &amp; share</p>
+              </div>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">To date</Label>
-              <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-40" />
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { label: "Total (filtered)", value: stats?.total ?? visitsTotal },
+                { label: "By doctor",        value: Array.isArray(stats?.byDoctor) ? stats.byDoctor.length : 0 },
+                { label: "Medicines linked", value: visits.filter((v: any) => v.prescription && v.prescription !== "{}").length },
+                { label: "Printed today",    value: 0 },
+              ].map(s => (
+                <div key={s.label} className="rounded-xl bg-white/10 p-2.5 text-center">
+                  <p className="text-xl font-bold">{s.value}</p>
+                  <p className="text-[10px] text-white/70 leading-tight">{s.label}</p>
+                </div>
+              ))}
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Doctor</Label>
-              <Select value={doctorFilter} onValueChange={setDoctorFilter}>
-                <SelectTrigger className="w-48">
-                  <SelectValue placeholder="All doctors" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All doctors</SelectItem>
-                  {doctorsList.map((d) => (
-                    <SelectItem key={d.id} value={d.name || ""}>
-                      {d.specialization ? `${d.name} (${(d.specialization as string).trim()})` : d.name}
-                    </SelectItem>
+          </div>
+
+          {/* ── Patient Flow ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Patient flow</p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { icon: UserCheck,    label: "Patient arrives" },
+                { icon: ClipboardList,label: "Token issued" },
+                { icon: Stethoscope, label: "Doctor consultation" },
+                { icon: FileText,    label: "Prescription written" },
+                { icon: Printer,     label: "Print / share" },
+                { icon: Pill,        label: "Pharmacy dispenses" },
+              ].map(({ icon: Icon, label }, i, arr) => (
+                <div key={label} className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1.5 rounded-full border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 px-3 py-1.5">
+                    <Icon className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+                    <span className="text-xs font-medium text-violet-700 dark:text-violet-300">{label}</span>
+                  </div>
+                  {i < arr.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0" />}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* ── Prescription form fields ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Prescription form fields</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {[
+                { title: "Chief complaint",    desc: "Patient's main problem in their own words",                color: "#7c3aed" },
+                { title: "History",            desc: "Duration, previous treatment, related history",            color: "#6366f1" },
+                { title: "Examination findings",desc: "BP, temperature, pulse, weight, doctor's findings",       color: "#0ea5e9" },
+                { title: "Diagnosis",          desc: "Disease name — ICD-10 code support optional",             color: "#10b981" },
+                { title: "Investigations",     desc: "Lab tests, X-ray, USG ordered from here",                 color: "#f59e0b" },
+                { title: "Advice",             desc: "Diet, rest, lifestyle instructions from doctor",           color: "#ec4899" },
+                { title: "Follow-up date",     desc: "Next visit date — auto SMS reminder sent",                 color: "#8b5cf6" },
+                { title: "Doctor signature",   desc: "Digital signature appears on printed prescription",        color: "#14b8a6" },
+                { title: "Prescription date",  desc: "Auto-filled — cannot be backdated",                       color: "#ef4444" },
+              ].map(({ title, desc, color }) => (
+                <div key={title} className="flex items-start gap-3 rounded-xl border border-border/60 bg-card p-3.5"
+                  style={{ borderLeftColor: color, borderLeftWidth: "3px" }}>
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg mt-0.5"
+                    style={{ background: `${color}15`, border: `1px solid ${color}30` }}>
+                    <FileText className="h-3.5 w-3.5" style={{ color }} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold leading-tight">{title}</p>
+                    <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">{desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* ── Medicine entry table (demo) ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Medicine entry table</p>
+            <Card>
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-violet-600 text-white">
+                      {["Medicine name", "Dosage", "Frequency", "Duration", "Instructions"].map(h => (
+                        <th key={h} className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide">{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[
+                      { name: "Paracetamol 500mg",  dosage: "1 tablet", freq: "3× daily", dur: "5 days",  inst: "After meal"  },
+                      { name: "Amoxicillin 500mg",  dosage: "1 capsule",freq: "2× daily", dur: "7 days",  inst: "With water"  },
+                    ].map((row, i) => (
+                      <tr key={i} className="border-b border-border/40 hover:bg-muted/20 transition-colors">
+                        <td className="px-3 py-2.5 font-medium text-violet-700 dark:text-violet-300">{row.name}</td>
+                        <td className="px-3 py-2.5 text-muted-foreground">{row.dosage}</td>
+                        <td className="px-3 py-2.5 text-muted-foreground">{row.freq}</td>
+                        <td className="px-3 py-2.5 text-muted-foreground">{row.dur}</td>
+                        <td className="px-3 py-2.5 text-muted-foreground">{row.inst}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <td colSpan={5} className="px-3 py-2">
+                        <button className="flex items-center gap-1.5 text-xs text-violet-600 dark:text-violet-400 font-medium hover:opacity-70 transition-opacity"
+                          onClick={() => canAdd && setLocation("/opd")}>
+                          <Plus className="h-3.5 w-3.5" /> Add medicine row
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* ── All features ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">All features</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[
+                { icon: Scan,         title: "Medicine auto-suggest",          desc: "Type 2–3 letters — system shows matching medicine names from master list. Prevents spelling mistakes",   color: "#7c3aed" },
+                { icon: BookTemplate, title: "Prescription templates",          desc: "Doctor saves common prescriptions as templates. Next time, select template and done in seconds",         color: "#6366f1" },
+                { icon: Copy,         title: "Copy previous prescription",      desc: "Returning patient? Load last prescription and modify — no need to type everything again",                color: "#0ea5e9" },
+                { icon: Microscope,   title: "Order tests from prescription",   desc: "Doctor ticks Lab / X-Ray / USG — order goes directly to that department automatically",                color: "#10b981" },
+                { icon: History,      title: "Prescription version history",    desc: "Every edit saved — old versions viewable. Medico-legal requirement",                                    color: "#f59e0b" },
+                { icon: Printer,      title: "Print prescription (A5 / A4)",   desc: "Clinic logo, doctor name, BMDC number — professional format ready to print instantly",                  color: "#ec4899" },
+                { icon: FileText,     title: "PDF export",                      desc: "Download as PDF — send to patient by WhatsApp, email, or save to records",                              color: "#8b5cf6" },
+                { icon: BellRing,     title: "Follow-up date & SMS reminder",  desc: "Doctor sets next visit date — patient gets auto SMS reminder on that day",                              color: "#ef4444" },
+                { icon: Pill,         title: "Pharmacy auto-link",              desc: "Pharmacist scans patient ID — today's prescription loads automatically for dispensing",                  color: "#14b8a6" },
+                { icon: Eye,          title: "Patient visit history view",      desc: "Doctor sees all past prescriptions of this patient before writing new one",                             color: "#f97316" },
+                { icon: UserCheck,    title: "Doctor-only edit access",         desc: "Only the prescribing doctor can edit their own prescription. No unauthorized changes",                  color: "#0284c7" },
+                { icon: QrCode,       title: "QR code on prescription",         desc: "Patient scans QR to view digital prescription on their phone anytime",                                  color: "#22c55e" },
+              ].map(({ icon: Icon, title, desc, color }) => (
+                <div key={title} className="flex items-start gap-3 rounded-xl border border-border/60 bg-card p-3.5"
+                  style={{ borderLeftColor: color, borderLeftWidth: "3px" }}>
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl mt-0.5"
+                    style={{ background: `${color}15`, border: `1px solid ${color}30` }}>
+                    <Icon className="h-4 w-4" style={{ color }} />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold leading-tight">{title}</p>
+                    <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">{desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* ── Printed prescription preview ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Printed prescription preview</p>
+            <Card className="max-w-xl border-2 border-border/60 shadow-sm">
+              <CardContent className="p-5 space-y-3">
+                {/* Clinic header */}
+                <div className="flex items-start justify-between border-b pb-3">
+                  <div>
+                    <p className="text-sm font-black text-violet-700 dark:text-violet-400">{settings?.clinicName || "MediCare Clinic & Hospital"}</p>
+                    <p className="text-[10px] text-muted-foreground">{settings?.address || "123 Medical Road, Dhaka — +880 1XXX-XXXXXX"}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs font-bold">Dr. A. Rahman MBBS</p>
+                    <p className="text-[10px] text-muted-foreground">BMDC Reg: 12345 — General Medicine</p>
+                  </div>
+                </div>
+                {/* Patient row */}
+                <div className="grid grid-cols-2 gap-1 text-xs">
+                  <span><span className="text-muted-foreground">Patient: </span><span className="font-semibold">Rahim Mia</span></span>
+                  <span><span className="text-muted-foreground">Age: </span>45 yrs / Male</span>
+                  <span><span className="text-muted-foreground">ID: </span>PT-2026-00048</span>
+                  <span><span className="text-muted-foreground">BP: </span>130/85</span>
+                  <span><span className="text-muted-foreground">Date: </span>{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span>
+                  <span><span className="text-muted-foreground">Wt: </span>72 kg</span>
+                </div>
+                {/* Diagnosis */}
+                <p className="text-xs"><span className="text-muted-foreground">Diagnosis: </span><span className="font-semibold">Upper respiratory tract infection (URTI)</span></p>
+                {/* Rx */}
+                <div className="space-y-1.5 pl-1">
+                  <p className="text-[10px] font-bold text-muted-foreground">℞</p>
+                  {[
+                    "Paracetamol 500mg — 1 tab × 3 times daily × 5 days (after meal)",
+                    "Amoxicillin 500mg — 1 cap × 2 times daily × 7 days (with water)",
+                    "Cetirizine 10mg — 1 tab × 1 time daily × 5 days (at night)",
+                  ].map((rx, i) => (
+                    <p key={i} className="text-xs">{i + 1}. {rx}</p>
                   ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
+                </div>
+                {/* Footer */}
+                <div className="border-t pt-2 space-y-0.5 text-[10px] text-muted-foreground">
+                  <p>Advice: Drink plenty of water, rest, avoid cold food</p>
+                  <p>Investigations: CBC, CXR (if not improved in 3 days)</p>
+                  <div className="flex items-center justify-between pt-1">
+                    <p>Follow-up: 21 Jun 2026</p>
+                    <p className="font-medium text-foreground">Dr. A. Rahman ___________</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-md bg-gradient-to-br from-emerald-500 to-teal-600 shrink-0">
-                  <Pill className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wide">Prescriptions (filtered)</p>
-                  <p className="text-xl font-bold text-emerald-600 dark:text-emerald-400">{stats?.total ?? visitsTotal}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-md bg-gradient-to-br from-violet-500 to-purple-600 shrink-0">
-                  <Stethoscope className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <p className="text-[11px] text-muted-foreground font-medium uppercase tracking-wide">By doctor</p>
-                  <p className="text-xl font-bold text-violet-600 dark:text-violet-400">{Array.isArray(stats?.byDoctor) ? stats.byDoctor.length : 0}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+          {/* ── Divider before live list ── */}
+          <div className="flex items-center gap-3 pt-1">
+            <div className="flex-1 h-px bg-border" />
+            <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Prescription records</span>
+            <div className="flex-1 h-px bg-border" />
+          </div>
 
-        {/* By-doctor breakdown */}
-        {Array.isArray(stats?.byDoctor) && stats.byDoctor.length > 0 && (
+          {/* ── Filters ── */}
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold">By doctor</CardTitle>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Filter className="h-4 w-4" /> Filters
+              </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                {stats.byDoctor.map((item: { doctorName: string; count: number }) => (
-                  <Badge key={item.doctorName} variant="secondary" className="text-xs">
-                    {item.doctorName}: {item.count}
-                  </Badge>
-                ))}
+            <CardContent className="flex flex-wrap items-end gap-4">
+              <div className="space-y-1">
+                <Label className="text-xs">From date</Label>
+                <Input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="w-40" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">To date</Label>
+                <Input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="w-40" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Doctor</Label>
+                <Select value={doctorFilter} onValueChange={setDoctorFilter}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue placeholder="All doctors" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All doctors</SelectItem>
+                    {doctorsList.map((d) => (
+                      <SelectItem key={d.id} value={d.name || ""}>
+                        {d.specialization ? `${d.name} (${(d.specialization as string).trim()})` : d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </CardContent>
           </Card>
-        )}
 
-        {/* Table */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-2 p-4 pb-2">
-            <div className="flex items-center gap-2 flex-wrap">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              <CardTitle className="text-sm font-semibold">Prescriptions</CardTitle>
-              <Badge variant="secondary" className="text-[10px]">{visitsTotal}</Badge>
-              {canDelete && selectedVisitIds.size > 0 && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  className="h-8 gap-1"
-                  onClick={() => setDeleteConfirm({ open: true, ids: Array.from(selectedVisitIds) })}
-                  data-testid="button-delete-selected-prescriptions"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> Delete selected ({selectedVisitIds.size})
-                </Button>
+          {/* ── By-doctor breakdown ── */}
+          {Array.isArray(stats?.byDoctor) && stats.byDoctor.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-semibold">By doctor</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="flex flex-wrap gap-2">
+                  {stats.byDoctor.map((item: { doctorName: string; count: number }) => (
+                    <Badge key={item.doctorName} variant="secondary" className="text-xs">
+                      {item.doctorName}: {item.count}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* ── Table ── */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 p-4 pb-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <FileText className="h-4 w-4 text-muted-foreground" />
+                <CardTitle className="text-sm font-semibold">Prescriptions</CardTitle>
+                <Badge variant="secondary" className="text-[10px]">{visitsTotal}</Badge>
+                {canDelete && selectedVisitIds.size > 0 && (
+                  <Button variant="destructive" size="sm" className="h-8 gap-1"
+                    onClick={() => setDeleteConfirm({ open: true, ids: Array.from(selectedVisitIds) })}
+                    data-testid="button-delete-selected-prescriptions">
+                    <Trash2 className="h-3.5 w-3.5" /> Delete selected ({selectedVisitIds.size})
+                  </Button>
+                )}
+              </div>
+              <div className="w-64">
+                <SearchInputWithBarcode
+                  placeholder="Search / Scan visit or patient"
+                  className="h-8 text-sm"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onSearch={handlePrescriptionBarcodeSearch}
+                  data-testid="input-search-prescriptions"
+                />
+              </div>
+            </CardHeader>
+            <CardContent>
+              {visitsLoading ? (
+                <div className="text-sm text-muted-foreground py-8 text-center">Loading...</div>
+              ) : visits.length === 0 ? (
+                <div className="text-sm text-muted-foreground py-8 text-center">No prescriptions in the selected range.</div>
+              ) : (
+                <DataTable columns={columns} data={visits} onRowClick={(row) => setViewVisit(row)}
+                  selectedIds={selectedVisitIds} onSelectionChange={setSelectedVisitIds} />
               )}
-            </div>
-            <div className="w-64">
-              <SearchInputWithBarcode
-                placeholder="Search / Scan visit or patient"
-                className="h-8 text-sm"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                onSearch={handlePrescriptionBarcodeSearch}
-                data-testid="input-search-prescriptions"
-              />
-            </div>
-          </CardHeader>
-          <CardContent>
-            {visitsLoading ? (
-              <div className="text-sm text-muted-foreground py-8 text-center">Loading...</div>
-            ) : visits.length === 0 ? (
-              <div className="text-sm text-muted-foreground py-8 text-center">No prescriptions in the selected range.</div>
-            ) : (
-              <>
-              <DataTable
-              columns={columns}
-              data={visits}
-              onRowClick={(row) => setViewVisit(row)}
-              selectedIds={selectedVisitIds}
-              onSelectionChange={setSelectedVisitIds}
-            />
-            </>
-            )}
             </CardContent>
-        </Card>
+          </Card>
+
         </div>
         {visitsTotal > 0 && (
           <div className="shrink-0 bg-background px-4 py-3">
