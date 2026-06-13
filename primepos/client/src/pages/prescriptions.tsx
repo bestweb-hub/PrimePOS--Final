@@ -403,34 +403,36 @@ export default function PrescriptionsPage() {
       accessor: (row: any) => (
         <div className="flex items-center gap-1">
           {canView && (
-            <Button variant="ghost" size="sm" className="gap-1.5" onClick={(e) => { e.stopPropagation(); setViewVisit(row); }} data-testid={`action-view-${row.id}`}>
-              <Eye className="h-4 w-4 text-blue-500 dark:text-blue-400" /> {t("common.view")}
+            <Button variant="ghost" size="sm" className="gap-1.5 text-blue-600 hover:text-blue-700"
+              onClick={(e) => { e.stopPropagation(); setViewVisit(row); }}
+              data-testid={`action-view-${row.id}`}>
+              <Eye className="h-4 w-4" /> View
             </Button>
           )}
-          {(canView || canEdit || canDelete) && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}><MoreVertical className="h-4 w-4" /></Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {canView && (
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePrint(row); }} className="gap-2">
-                    <Printer className="h-4 w-4" /> Print prescription
-                  </DropdownMenuItem>
-                )}
-                {canEdit && (
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openEdit(row); }} className="gap-2">
-                    <Pencil className="h-4 w-4" /> Edit prescription
-                  </DropdownMenuItem>
-                )}
-                {canDelete && (
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setDeleteConfirm({ open: true, ids: [row.id] }); }} className="gap-2 text-red-600 dark:text-red-400">
-                    <Trash2 className="h-4 w-4" /> Delete
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+          {canEdit && (
+            <Button variant="ghost" size="sm" className="gap-1.5 text-violet-600 hover:text-violet-700"
+              onClick={(e) => { e.stopPropagation(); openEdit(row); }}
+              data-testid={`action-edit-${row.id}`}>
+              <Pencil className="h-4 w-4" /> Edit
+            </Button>
           )}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}><MoreVertical className="h-4 w-4" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {canView && (
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePrint(row); }} className="gap-2">
+                  <Printer className="h-4 w-4" /> Print prescription
+                </DropdownMenuItem>
+              )}
+              {canDelete && (
+                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setDeleteConfirm({ open: true, ids: [row.id] }); }} className="gap-2 text-red-600 dark:text-red-400">
+                  <Trash2 className="h-4 w-4" /> Delete
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       ),
     },
@@ -594,19 +596,28 @@ export default function PrescriptionsPage() {
               {/* Doctor signature */}
               <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#14b8a6" }}>
                 <Label className="text-xs font-semibold" style={{ color: "#14b8a6" }}>Doctor signature</Label>
-                <p className="text-[10px] text-muted-foreground">Digital signature appears on printed prescription</p>
-                <Select value={editDoctor} onValueChange={setEditDoctor}>
-                  <SelectTrigger className="text-sm">
-                    <SelectValue placeholder="Select doctor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {doctorsList.map((d) => (
-                      <SelectItem key={d.id} value={d.name || ""}>
-                        {d.specialization ? `${d.name} (${(d.specialization as string).trim()})` : d.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <p className="text-[10px] text-muted-foreground">Prescribing doctor — appears on printed prescription</p>
+                {doctorsList.length > 0 ? (
+                  <Select value={editDoctor} onValueChange={setEditDoctor}>
+                    <SelectTrigger className="text-sm">
+                      <SelectValue placeholder="Select doctor" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {doctorsList.map((d) => (
+                        <SelectItem key={d.id} value={d.name || ""}>
+                          {d.specialization ? `${d.name} (${(d.specialization as string).trim()})` : d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Input
+                    value={editDoctor}
+                    onChange={(e) => setEditDoctor(e.target.value)}
+                    placeholder="Type doctor name (e.g. Dr. Sarah Mitchell)"
+                    className="text-sm"
+                  />
+                )}
               </div>
 
               {/* Prescription date */}
@@ -672,8 +683,31 @@ export default function PrescriptionsPage() {
                   <tbody className="divide-y divide-border/40">
                     {editLines.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="py-8 text-center text-muted-foreground text-sm">
-                          No medicines added. Search above or scan a barcode to add.
+                        <td colSpan={7} className="py-4 px-4">
+                          {editNotes && !editNotes.startsWith("{") ? (
+                            <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
+                              <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Previous prescription (text format)</p>
+                              <p className="text-sm text-amber-800 dark:text-amber-300 font-mono whitespace-pre-wrap">{editNotes}</p>
+                              <div className="flex gap-2 pt-1">
+                                <Button type="button" size="sm" variant="outline" className="text-xs gap-1.5 border-amber-400 text-amber-700 hover:bg-amber-100"
+                                  onClick={() => {
+                                    const lines = editNotes.split(/[,\n]/).map(s => s.trim()).filter(Boolean).map(name => ({ name, dosage: "", duration: "", frequency: "", instructions: "" }));
+                                    setEditLines(lines);
+                                    setEditNotes("");
+                                  }}>
+                                  <Plus className="h-3.5 w-3.5" /> Convert to table rows
+                                </Button>
+                                <Button type="button" size="sm" variant="outline" className="text-xs gap-1.5"
+                                  onClick={() => setEditLines([{ name: "", dosage: "", duration: "", frequency: "", instructions: "" }])}>
+                                  <Plus className="h-3.5 w-3.5" /> Add blank row
+                                </Button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="text-center py-4 text-muted-foreground text-sm">
+                              No medicines added yet. Search above or click <button type="button" className="underline text-violet-600" onClick={() => setEditLines([{ name: "", dosage: "", duration: "", frequency: "", instructions: "" }])}>+ Add row</button>.
+                            </div>
+                          )}
                         </td>
                       </tr>
                     ) : (
