@@ -127,6 +127,7 @@ export const NAV_TO_MODULE: Record<string, PermissionModuleKey> = {
   "/hrm": "dashboard",
   "/patient-monitor": "opd",
   "/operation-theatre": "opd",
+  "/maternity": "opd",
   "/staff": "user_role",
   "/authentication": "authentication",
   "/integrations": "integrations",

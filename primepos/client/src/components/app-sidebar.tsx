@@ -40,6 +40,7 @@ const mainItems = [
   { i18nKey: "sidebar.medicines", url: "/medicines", icon: Pill, iconColor: "text-orange-500" },
   { i18nKey: "sidebar.doctorManagement", url: "/doctors", icon: UserRound, iconColor: "text-teal-500" },
   { i18nKey: "sidebar.operationTheatre", url: "/operation-theatre", icon: Scissors, iconColor: "text-rose-600" },
+  { i18nKey: "sidebar.maternity", url: "/maternity", icon: Heart, iconColor: "text-pink-500" },
 ];
 
 const deviceItems = [
