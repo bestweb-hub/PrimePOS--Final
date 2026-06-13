@@ -42,6 +42,8 @@ import MaternityPage from "@/pages/maternity";
 import CoreSystemPage from "@/pages/core-system";
 import LaboratoryPage from "@/pages/laboratory";
 import DiagnosisCentrePage from "@/pages/diagnosis-centre";
+import XRayPage from "@/pages/xray";
+import UltrasoundPage from "@/pages/ultrasound";
 import { canView, NAV_TO_MODULE } from "@shared/permissions";
 import { AuthProvider } from "@/contexts/auth-context";
 import { NotificationProvider } from "@/contexts/notification-context";
@@ -83,6 +85,8 @@ function Router({ currentUser }: { currentUser: any }) {
       <Route path="/core-system" component={CoreSystemPage} />
       <Route path="/laboratory" component={LaboratoryPage} />
       <Route path="/diagnosis-centre" component={DiagnosisCentrePage} />
+      <Route path="/xray" component={XRayPage} />
+      <Route path="/ultrasound" component={UltrasoundPage} />
       <Route path="/expenses" component={ExpensesPage} />
       <Route path="/bank" component={BankTransactionsPage} />
       <Route path="/due-management" component={DueManagementPage} />

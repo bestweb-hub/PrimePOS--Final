@@ -63,6 +63,8 @@ export const km = {
     coreSystem: "ប្រព័ន្ធស្នូល",
     laboratory: "មន្ទីរពិសោធន៍",
     diagnosisCentre: "មជ្ឈមណ្ឌលធ្វើរោគវិនិច្ឆ័យ",
+    xray: "នាយកដ្ឋាន X-Ray",
+    ultrasound: "អ៊ុលត្រាសោន (USG)",
     hrm: "ប្រព័ន្ធវត្តមាន",
     makePayment: "ធ្វើការបង់ប្រាក់ (POS)",
     opdManagement: "គ្រប់គ្រង OPD",

@@ -96,6 +96,8 @@ export const en = {
     coreSystem: "Core System",
     laboratory: "Laboratory",
     diagnosisCentre: "Diagnosis Centre",
+    xray: "X-Ray Department",
+    ultrasound: "Ultrasound (USG)",
     hrm: "HRM / Attendance",
     makePayment: "Make Payment (POS)",
     opdManagement: "OPD Management",

@@ -5,7 +5,7 @@ import {
   Receipt, Landmark, TrendingUp, UserCog, Settings,
   Cable, BarChart3, Activity, FlaskConical, CalendarCheck,
   UserRound, DollarSign, Shield, Heart, LogOut, ShoppingBag,
-  TestTubes, Monitor, ChevronDown, Clock, Scissors, Layers,
+  TestTubes, Monitor, ChevronDown, Clock, Scissors, Layers, Scan, MonitorPlay,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import {
@@ -39,6 +39,8 @@ const mainItems = [
   { i18nKey: "sidebar.maternity", url: "/maternity", icon: Heart, iconColor: "text-pink-500" },
   { i18nKey: "sidebar.laboratory", url: "/laboratory", icon: FlaskConical, iconColor: "text-amber-500" },
   { i18nKey: "sidebar.diagnosisCentre", url: "/diagnosis-centre", icon: Activity, iconColor: "text-rose-500" },
+  { i18nKey: "sidebar.xray", url: "/xray", icon: Scan, iconColor: "text-sky-500" },
+  { i18nKey: "sidebar.ultrasound", url: "/ultrasound", icon: MonitorPlay, iconColor: "text-emerald-500" },
 ];
 
 const deviceItems = [

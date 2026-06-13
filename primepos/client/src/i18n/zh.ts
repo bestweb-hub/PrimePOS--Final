@@ -63,6 +63,8 @@ export const zh = {
     coreSystem: "核心系统",
     laboratory: "实验室",
     diagnosisCentre: "诊断中心",
+    xray: "X光部门",
+    ultrasound: "超声波 (USG)",
     hrm: "人事考勤",
     makePayment: "收银台 (POS)",
     opdManagement: "门诊管理",
