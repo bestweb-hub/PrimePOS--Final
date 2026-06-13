@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "@/i18n";
 import { PageHeader } from "@/components/page-header";
@@ -25,7 +25,7 @@ import { usePermissions } from "@/contexts/auth-context";
 import { DateFilterBar, useDateFilter, getDateRange } from "@/components/date-filter";
 import { billNoMatches } from "@/lib/bill-utils";
 import { capitalizeGender } from "@/lib/utils";
-import type { Patient, Service, Injection, Medicine, BillItem, User as UserType, ClinicSettings, Package as PackageType, Doctor } from "@shared/schema";
+import type { Patient, Service, Injection, Medicine, BillItem, User as UserType, ClinicSettings, Package as PackageType, Doctor, OpdVisit } from "@shared/schema";
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: "$", EUR: "\u20AC", GBP: "\u00A3", JPY: "\u00A5", KHR: "\u17DB",
@@ -127,9 +127,17 @@ export default function BillingPage() {
   const billsTotal = billsStats?.total ?? billsData?.total ?? 0;
 
   const needsModalData = dialogOpen || !!viewBill || !!editingBill || !!returnBill;
+
+  // Load patients eagerly so clicking the dropdown shows all patients instantly
   const { data: patients = [] } = useQuery<Patient[]>({
     queryKey: ["/api/patients"],
-    enabled: needsModalData,
+    staleTime: 60_000,
+  });
+
+  // Load all OPD visits (no limit = all) to enrich the patient dropdown with last-visit context
+  const { data: opdVisitsAll = [] } = useQuery<OpdVisit[]>({
+    queryKey: ["/api/opd-visits"],
+    staleTime: 60_000,
   });
 
   const { data: settings } = useQuery<ClinicSettings>({
@@ -171,6 +179,29 @@ export default function BillingPage() {
         searchText: [d.name, d.specialization].filter(Boolean).join(" "),
       })),
   ];
+
+  // Build a map: patientId → most recent OPD visit (sorted by id desc)
+  const lastOpdVisitMap = useMemo<Map<number, OpdVisit>>(() => {
+    const sorted = [...opdVisitsAll].sort((a, b) => b.id - a.id);
+    const map = new Map<number, OpdVisit>();
+    for (const v of sorted) {
+      if (!map.has(v.patientId)) map.set(v.patientId, v);
+    }
+    return map;
+  }, [opdVisitsAll]);
+
+  // Patient options enriched with last OPD visit info
+  const patientOptions = useMemo(() => patients.map(p => {
+    const lastVisit = lastOpdVisitMap.get(p.id);
+    const visitLabel = lastVisit
+      ? ` · ${lastVisit.doctorName ? lastVisit.doctorName.split(" ").slice(-1)[0] : "OPD"} · ${lastVisit.visitId}`
+      : " · No OPD visit";
+    return {
+      value: String(p.id),
+      label: `${p.name} (${p.patientId})${visitLabel}`,
+      searchText: `${p.name} ${p.patientId} ${lastVisit?.doctorName ?? ""} ${lastVisit?.visitId ?? ""}`,
+    };
+  }), [patients, lastOpdVisitMap]);
 
   const [billAction, setBillAction] = useState<"create" | "print" | "payment">("create");
   const [showPreview, setShowPreview] = useState(false);
@@ -1203,11 +1234,7 @@ export default function BillingPage() {
                       searchPlaceholder="Search patient name or ID..."
                       emptyText="No patient found."
                       data-testid="select-bill-patient"
-                      options={patients.map(p => ({
-                        value: String(p.id),
-                        label: `${p.name} (${p.patientId})`,
-                        searchText: `${p.name} ${p.patientId}`,
-                      }))}
+                      options={patientOptions}
                     />
                   </div>
                   <div className="space-y-2">
