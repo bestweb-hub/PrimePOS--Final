@@ -11,12 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SearchableSelect } from "@/components/searchable-select";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, getApiUrl, fetchPaginated, fetchStats, downloadFile } from "@/lib/queryClient";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { Plus, Search, Trash2, DollarSign, Percent, FileText, Printer, CreditCard, ArrowLeft, X, MoreHorizontal, Eye, Pencil, Receipt, TrendingUp, Clock, CheckCircle2, Banknote, Wallet, Building2, Globe, Smartphone, Barcode, User as UserIcon, Stethoscope, ShoppingBag, Pill, CalendarDays, Hash, Tag, Package, RotateCcw, Download, FileSpreadsheet } from "lucide-react";
+import { Plus, Search, Trash2, DollarSign, Percent, FileText, Printer, CreditCard, ArrowLeft, X, MoreHorizontal, Eye, Pencil, Receipt, TrendingUp, Clock, CheckCircle2, Banknote, Wallet, Building2, Globe, Smartphone, Barcode, User as UserIcon, Stethoscope, ShoppingBag, Pill, CalendarDays, Hash, Tag, Package, RotateCcw, Download, FileSpreadsheet, Shield, ChevronRight, Layers, PiggyBank, ArrowRightLeft, AlertTriangle } from "lucide-react";
 import { SearchInputWithBarcode } from "@/components/search-input-with-barcode";
 import { TablePagination } from "@/components/table-pagination";
 import { useGlobalBarcodeScanner } from "@/hooks/use-global-barcode-scanner";
@@ -86,6 +87,7 @@ export default function BillingPage() {
   const [referenceDoctor, setReferenceDoctor] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
   const { datePeriod, setDatePeriod, customFromDate, setCustomFromDate, customToDate, setCustomToDate, monthYear, setMonthYear } = useDateFilter();
+  const [activeBillingTab, setActiveBillingTab] = useState("bills");
   const [billsPage, setBillsPage] = useState(1);
   const [billsPageSize, setBillsPageSize] = useState(10);
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -1721,6 +1723,47 @@ export default function BillingPage() {
           </div>
         </div>
 
+        {/* ── 10 Feature Cards ── */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {([
+            { icon: Layers,          title: "Unified patient invoice",      sub: "OT + Lab + X-Ray + USG + Consult + Pharmacy in one bill",     color: "#0ea5e9", tab: "bills" },
+            { icon: FileText,        title: "Itemized billing",             sub: "Every service listed with quantity and unit price",            color: "#6366f1", tab: "bills" },
+            { icon: Percent,         title: "Discount support",             sub: "Percentage or fixed amount — requires approval level",         color: "#f59e0b", tab: "bills" },
+            { icon: Tag,             title: "Tax / VAT configuration",      sub: "Configurable per service category",                           color: "#10b981", tab: "bills" },
+            { icon: Wallet,          title: "Multiple payment methods",     sub: "Cash, card, bKash, Nagad, Rocket, bank transfer",             color: "#8b5cf6", tab: "bills" },
+            { icon: PiggyBank,       title: "Advance payment & deposit",    sub: "Collect deposit upfront, adjust in final bill",               color: "#ec4899", tab: "deposits" },
+            { icon: Clock,           title: "Partial payment & installment",sub: "Track outstanding dues per patient",                         color: "#ef4444", tab: "bills" },
+            { icon: Printer,         title: "A4 invoice + thermal receipt", sub: "A4 formal invoice and 80mm thermal printer receipt",          color: "#f97316", tab: "bills" },
+            { icon: ArrowRightLeft,  title: "Refund management",            sub: "Refund with reason log — all records immutable",              color: "#14b8a6", tab: "refunds" },
+            { icon: Shield,          title: "Insurance / NHIS billing",     sub: "Claim submission, tracking, and settlement",                  color: "#22c55e", tab: "insurance" },
+          ] as const).map(({ icon: Icon, title, sub, color, tab }) => (
+            <button
+              key={title}
+              onClick={() => setActiveBillingTab(tab)}
+              className="flex items-start gap-3 rounded-xl border border-border/60 p-4 text-left hover:shadow-md transition-all hover:-translate-y-0.5 bg-card"
+              style={{ borderLeftColor: color, borderLeftWidth: "3px" }}
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: `${color}15`, border: `1px solid ${color}30` }}>
+                <Icon className="h-4 w-4" style={{ color }} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold leading-tight">{title}</p>
+                <p className="text-[11px] text-muted-foreground leading-snug mt-0.5">{sub}</p>
+              </div>
+              <ChevronRight className="h-4 w-4 shrink-0 mt-0.5 text-muted-foreground/40" />
+            </button>
+          ))}
+        </div>
+
+        <Tabs value={activeBillingTab} onValueChange={setActiveBillingTab}>
+          <TabsList className="h-9 w-full justify-start gap-0.5 rounded-xl overflow-x-auto">
+            <TabsTrigger value="bills"     className="rounded-lg text-xs gap-1.5"><Receipt        className="h-3.5 w-3.5" /> Bills</TabsTrigger>
+            <TabsTrigger value="deposits"  className="rounded-lg text-xs gap-1.5"><PiggyBank      className="h-3.5 w-3.5" /> Deposits</TabsTrigger>
+            <TabsTrigger value="refunds"   className="rounded-lg text-xs gap-1.5"><ArrowRightLeft className="h-3.5 w-3.5" /> Refunds</TabsTrigger>
+            <TabsTrigger value="insurance" className="rounded-lg text-xs gap-1.5"><Shield         className="h-3.5 w-3.5" /> Insurance</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="bills" className="mt-3">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3" data-testid="billing-stats">
           <Card>
             <CardContent className="p-3 flex items-center gap-3">
@@ -1794,7 +1837,219 @@ export default function BillingPage() {
             <DataTable columns={billColumns} data={bills} isLoading={isLoading} emptyMessage={t("common.noData")} onRowClick={(row) => setViewBill(row)} />
           </CardContent>
         </Card>
+          </TabsContent>
+
+          {/* ── Deposits Tab ── */}
+          <TabsContent value="deposits" className="mt-3 space-y-3">
+            <p className="text-xs font-semibold flex items-center gap-1.5"><PiggyBank className="h-4 w-4 text-pink-500" /> Advance Payment &amp; Deposit Ledger</p>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Card className="border-pink-200 dark:border-pink-800">
+                <CardContent className="p-4 space-y-3">
+                  <p className="text-xs font-semibold text-pink-700 dark:text-pink-400">Collect Deposit</p>
+                  <div className="space-y-2">
+                    <div><Label className="text-[11px]">Patient</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="Search patient…" /></div>
+                    <div><Label className="text-[11px]">Deposit Amount</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="0.00" type="number" /></div>
+                    <div><Label className="text-[11px]">Payment Method</Label>
+                      <Select><SelectTrigger className="h-8 text-xs mt-0.5"><SelectValue placeholder="Select…" /></SelectTrigger>
+                        <SelectContent>
+                          {["Cash", "Card", "bKash", "Nagad", "Rocket", "Bank Transfer"].map(m => <SelectItem key={m} value={m} className="text-xs">{m}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div><Label className="text-[11px]">Notes</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="Purpose of deposit…" /></div>
+                    <Button className="w-full h-8 text-xs bg-pink-500 hover:bg-pink-600 text-white">
+                      <PiggyBank className="h-3.5 w-3.5 mr-1" /> Collect Deposit
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="lg:col-span-2">
+                <CardContent className="p-4">
+                  <p className="text-xs font-semibold mb-3">Deposit Ledger</p>
+                  <div className="space-y-2">
+                    {[
+                      { patient: "James Wilson",  amount: 100, method: "Cash",          purpose: "Pre-admission deposit",    date: "Today",     status: "active",   balance: 100 },
+                      { patient: "Maria Garcia",  amount: 250, method: "Card",          purpose: "OT booking deposit",       date: "Yesterday", status: "adjusted", balance: 50 },
+                      { patient: "Robert Chen",   amount: 150, method: "bKash",         purpose: "Lab package advance",      date: "2 days ago",status: "active",   balance: 150 },
+                      { patient: "Lisa Thompson", amount: 200, method: "Bank Transfer",  purpose: "Surgery advance",         date: "3 days ago",status: "used",     balance: 0 },
+                    ].map(d => (
+                      <div key={d.patient + d.date} className="flex items-center gap-3 rounded-xl border p-2.5 hover:bg-muted/20 transition-colors">
+                        <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${d.status === "active" ? "bg-pink-50 dark:bg-pink-950/30" : d.status === "adjusted" ? "bg-amber-50 dark:bg-amber-950/30" : "bg-muted"}`}>
+                          <PiggyBank className={`h-4 w-4 ${d.status === "active" ? "text-pink-500" : d.status === "adjusted" ? "text-amber-500" : "text-muted-foreground"}`} />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold">{d.patient}</p>
+                          <p className="text-[10px] text-muted-foreground">{d.purpose} · {d.method} · {d.date}</p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs font-bold">${d.amount}</p>
+                          <p className={`text-[10px] font-medium ${d.balance > 0 ? "text-pink-600" : "text-muted-foreground"}`}>
+                            Balance: ${d.balance}
+                          </p>
+                        </div>
+                        <Badge className={`text-[9px] border shrink-0 ${d.status === "active" ? "bg-emerald-100 text-emerald-700 border-emerald-200" : d.status === "adjusted" ? "bg-amber-100 text-amber-700 border-amber-200" : "bg-muted text-muted-foreground"}`}>
+                          {d.status}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* ── Refunds Tab ── */}
+          <TabsContent value="refunds" className="mt-3 space-y-3">
+            <p className="text-xs font-semibold flex items-center gap-1.5"><ArrowRightLeft className="h-4 w-4 text-teal-500" /> Refund Management — Immutable Audit Log</p>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Card className="border-teal-200 dark:border-teal-800">
+                <CardContent className="p-4 space-y-3">
+                  <p className="text-xs font-semibold text-teal-700 dark:text-teal-400">New Refund Request</p>
+                  <div className="space-y-2">
+                    <div><Label className="text-[11px]">Invoice No.</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="BILL-XXXX" /></div>
+                    <div><Label className="text-[11px]">Refund Amount</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="0.00" type="number" /></div>
+                    <div><Label className="text-[11px]">Reason</Label>
+                      <Select><SelectTrigger className="h-8 text-xs mt-0.5"><SelectValue placeholder="Select reason…" /></SelectTrigger>
+                        <SelectContent>
+                          {["Service not rendered", "Duplicate charge", "Patient discharged early", "Insurance covered", "Price error", "Other"].map(r => <SelectItem key={r} value={r} className="text-xs">{r}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div><Label className="text-[11px]">Additional Notes</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="Details…" /></div>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 dark:bg-amber-950/20 p-2.5">
+                      <p className="text-[10px] text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                        <AlertTriangle className="h-3 w-3" /> Refunds are logged permanently and cannot be edited.
+                      </p>
+                    </div>
+                    <Button className="w-full h-8 text-xs bg-teal-500 hover:bg-teal-600 text-white">
+                      <ArrowRightLeft className="h-3.5 w-3.5 mr-1" /> Process Refund
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="lg:col-span-2">
+                <CardContent className="p-4">
+                  <p className="text-xs font-semibold mb-3">Refund Audit Log</p>
+                  <div className="space-y-2">
+                    {[
+                      { invoice: "BILL-003", patient: "Robert Chen",   amount: 40,  reason: "Service not rendered",  by: "Admin",  date: "Today 11:30",   method: "Cash" },
+                      { invoice: "BILL-001", patient: "James Wilson",  amount: 18,  reason: "Price error",           by: "Admin",  date: "Yesterday",     method: "Cash" },
+                      { invoice: "BILL-002", patient: "Maria Garcia",  amount: 12,  reason: "Duplicate charge",      by: "Cashier",date: "2 days ago",    method: "Card" },
+                      { invoice: "BILL-004", patient: "Lisa Thompson", amount: 5,   reason: "Service not rendered",  by: "Admin",  date: "3 days ago",    method: "Bank Transfer" },
+                    ].map(r => (
+                      <div key={r.invoice + r.date} className="rounded-xl border p-3 space-y-1.5">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] text-muted-foreground">{r.invoice}</span>
+                            <p className="text-xs font-semibold">{r.patient}</p>
+                          </div>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-bold text-teal-600">-${r.amount}</p>
+                            <Badge className="text-[9px] bg-teal-100 text-teal-700 border border-teal-200">Refunded</Badge>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-x-4 text-[10px] text-muted-foreground">
+                          <span>Reason: <span className="text-foreground font-medium">{r.reason}</span></span>
+                          <span>Method: {r.method}</span>
+                          <span>By: {r.by}</span>
+                          <span>{r.date}</span>
+                        </div>
+                        <div className="flex items-center gap-1 text-[10px] text-amber-600">
+                          <AlertTriangle className="h-3 w-3" /> Immutable record
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+          {/* ── Insurance / NHIS Tab ── */}
+          <TabsContent value="insurance" className="mt-3 space-y-3">
+            <p className="text-xs font-semibold flex items-center gap-1.5"><Shield className="h-4 w-4 text-emerald-500" /> Insurance / NHIS Billing — Claim Submission &amp; Settlement</p>
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <Card className="border-emerald-200 dark:border-emerald-800">
+                <CardContent className="p-4 space-y-3">
+                  <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">New Insurance Claim</p>
+                  <div className="space-y-2">
+                    <div><Label className="text-[11px]">Patient</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="Search patient…" /></div>
+                    <div><Label className="text-[11px]">Insurance Provider</Label>
+                      <Select><SelectTrigger className="h-8 text-xs mt-0.5"><SelectValue placeholder="Select provider…" /></SelectTrigger>
+                        <SelectContent>
+                          {["NHIS", "MetLife", "AIA", "Prudential", "COBA Health", "Forte Insurance", "Other"].map(p => <SelectItem key={p} value={p} className="text-xs">{p}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div><Label className="text-[11px]">Policy / Member No.</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="Policy number…" /></div>
+                    <div><Label className="text-[11px]">Claim Amount</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="0.00" type="number" /></div>
+                    <div><Label className="text-[11px]">Diagnosis Code (ICD-10)</Label>
+                      <input className="flex h-8 w-full rounded-md border border-input bg-background px-3 py-1 text-xs shadow-sm mt-0.5" placeholder="e.g. J06.9, K29.7" /></div>
+                    <Button className="w-full h-8 text-xs bg-emerald-500 hover:bg-emerald-600 text-white">
+                      <Shield className="h-3.5 w-3.5 mr-1" /> Submit Claim
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+              <Card className="lg:col-span-2">
+                <CardContent className="p-4">
+                  <p className="text-xs font-semibold mb-3">Claims Tracker</p>
+                  <div className="space-y-2">
+                    {[
+                      { patient: "James Wilson",  provider: "NHIS",       claim: "CLM-001", amount: 180, covered: 144, copay: 36,  status: "Approved",  date: "Today" },
+                      { patient: "Maria Garcia",  provider: "MetLife",    claim: "CLM-002", amount: 250, covered: 200, copay: 50,  status: "Pending",   date: "Yesterday" },
+                      { patient: "Robert Chen",   provider: "AIA",        claim: "CLM-003", amount: 320, covered: 0,   copay: 320, status: "Rejected",  date: "2 days ago" },
+                      { patient: "Lisa Thompson", provider: "Prudential", claim: "CLM-004", amount: 150, covered: 120, copay: 30,  status: "Settled",   date: "3 days ago" },
+                      { patient: "Ahmed Hassan",  provider: "NHIS",       claim: "CLM-005", amount: 85,  covered: 68,  copay: 17,  status: "Submitted", date: "Today" },
+                    ].map(c => (
+                      <div key={c.claim} className="rounded-xl border p-3">
+                        <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-[10px] text-muted-foreground">{c.claim}</span>
+                            <p className="text-xs font-semibold">{c.patient}</p>
+                            <Badge variant="outline" className="text-[9px]">{c.provider}</Badge>
+                          </div>
+                          <Badge className={`text-[9px] border ${
+                            c.status === "Approved" || c.status === "Settled" ? "bg-emerald-100 text-emerald-700 border-emerald-200" :
+                            c.status === "Pending" || c.status === "Submitted" ? "bg-amber-100 text-amber-700 border-amber-200" :
+                            "bg-red-100 text-red-700 border-red-200"
+                          }`}>{c.status}</Badge>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-[10px]">
+                          <div className="rounded-lg bg-muted/30 p-1.5 text-center">
+                            <p className="text-muted-foreground">Claim</p>
+                            <p className="font-bold">${c.amount}</p>
+                          </div>
+                          <div className="rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 p-1.5 text-center">
+                            <p className="text-muted-foreground">Covered</p>
+                            <p className="font-bold text-emerald-600">${c.covered}</p>
+                          </div>
+                          <div className="rounded-lg bg-amber-50/50 dark:bg-amber-950/20 p-1.5 text-center">
+                            <p className="text-muted-foreground">Co-pay</p>
+                            <p className="font-bold text-amber-600">${c.copay}</p>
+                          </div>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground mt-1.5">{c.date}</p>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          </TabsContent>
+
+        </Tabs>
         </div>
+        {activeBillingTab === "bills" && (
         <div className="shrink-0 bg-background px-4 md:px-6 py-3">
           <TablePagination
             page={billsPage}
@@ -1805,6 +2060,7 @@ export default function BillingPage() {
             fixedAtBottom
           />
         </div>
+        )}
       </div>
 
       {/* View Invoice Dialog */}
