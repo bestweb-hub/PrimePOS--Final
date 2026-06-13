@@ -39,6 +39,7 @@ import AuthenticationPage from "@/pages/authentication";
 import SignInPage from "@/pages/sign-in";
 import OperationTheatrePage from "@/pages/operation-theatre";
 import MaternityPage from "@/pages/maternity";
+import CoreSystemPage from "@/pages/core-system";
 import { canView, NAV_TO_MODULE } from "@shared/permissions";
 import { AuthProvider } from "@/contexts/auth-context";
 import { NotificationProvider } from "@/contexts/notification-context";
@@ -77,6 +78,7 @@ function Router({ currentUser }: { currentUser: any }) {
       <Route path="/sample-collections" component={SampleCollectionsPage} />
       <Route path="/medicines" component={MedicinesPage} />
       <Route path="/maternity" component={MaternityPage} />
+      <Route path="/core-system" component={CoreSystemPage} />
       <Route path="/expenses" component={ExpensesPage} />
       <Route path="/bank" component={BankTransactionsPage} />
       <Route path="/due-management" component={DueManagementPage} />

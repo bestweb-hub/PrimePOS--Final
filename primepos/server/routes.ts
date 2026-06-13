@@ -1140,6 +1140,40 @@ export async function registerRoutes(
     }
   });
 
+  app.get("/api/patients/next-id", async (_req, res) => {
+    try {
+      const patientId = await storage.getNextPatientIdStr();
+      res.json({ patientId });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/patients/:id/profile", requireAuth, async (req, res) => {
+    try {
+      const id = Number(req.params.id);
+      const patient = await storage.getPatient(id);
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      const [visits, billsData, labData, apptData] = await Promise.all([
+        storage.getOpdVisitsFiltered({ patientId: id }),
+        storage.getBillsPaginated({ limit: 50, offset: 0, patientId: id }),
+        storage.getLabTestsPaginated({ limit: 50, offset: 0, patientId: id }).then(r => r.items).catch(() => []),
+        storage.getAppointmentsPaginated({ limit: 50, offset: 0 }).then(r => r.items.filter((a: any) => a.patientId === id)).catch(() => []),
+      ]);
+      res.json({
+        patient,
+        visits: visits.slice(0, 50),
+        bills: billsData.items || [],
+        labTests: labData,
+        appointments: apptData,
+        summary: {
+          totalVisits: visits.length,
+          totalBills: billsData.total || 0,
+          totalLabTests: (labData as any[]).length,
+          totalAppointments: (apptData as any[]).length,
+        },
+      });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
   app.post("/api/patients", async (req, res) => {
     try {
       const data = validateBody(insertPatientSchema, req.body);

@@ -107,6 +107,7 @@ export function canDelete(permissions: PermissionMap | null | undefined, moduleK
 /** Sidebar URL to permission module. Packages/sample-collections map to parent modules. */
 export const NAV_TO_MODULE: Record<string, PermissionModuleKey> = {
   "/": "dashboard",
+  "/core-system": "dashboard",
   "/billing": "make_payment",
   "/opd": "opd",
   "/prescriptions": "opd",

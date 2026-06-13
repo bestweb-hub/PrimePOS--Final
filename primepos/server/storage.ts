@@ -481,6 +481,23 @@ export class DatabaseStorage implements IStorage {
     return Object.fromEntries(byPatient);
   }
 
+  async getNextPatientIdStr(): Promise<string> {
+    const year = new Date().getFullYear();
+    const prefix = `PT-${year}-`;
+    const [last] = await db
+      .select({ pid: patients.patientId })
+      .from(patients)
+      .where(sql`${patients.patientId} LIKE ${prefix + "%"}`)
+      .orderBy(desc(patients.patientId))
+      .limit(1);
+    let seq = 1;
+    if (last?.pid) {
+      const num = parseInt(last.pid.replace(prefix, ""), 10);
+      if (!isNaN(num)) seq = num + 1;
+    }
+    return `${prefix}${String(seq).padStart(5, "0")}`;
+  }
+
   async createPatient(patient: InsertPatient): Promise<Patient> {
     const [created] = await db.insert(patients).values(patient as typeof patients.$inferInsert).returning();
     return created;
@@ -1487,6 +1504,15 @@ export class DatabaseStorage implements IStorage {
     const [monthBills] = await db.select({ total: sum(bills.total) }).from(bills).where(gte(bills.createdAt, monthStart));
     const [monthExpenses] = await db.select({ total: sum(expenses.amount) }).from(expenses).where(gte(expenses.date, monthStart.toISOString().split('T')[0]));
 
+    const [pendingLabCount] = await db
+      .select({ count: count() })
+      .from(labTests)
+      .where(sql`${labTests.status} IN ('pending','ordered','in_progress') OR ${labTests.status} IS NULL`);
+    const [todayApptCount] = await db
+      .select({ count: count() })
+      .from(appointments)
+      .where(sql`DATE(${appointments.appointmentDate}) = CURRENT_DATE`);
+
     return {
       totalPatients: patientCount.count,
       totalMedicines: medicineCount.count,
@@ -1498,6 +1524,8 @@ export class DatabaseStorage implements IStorage {
       monthExpenses: Number(monthExpenses.total || 0).toFixed(2),
       patientTrend: 5,
       revenueTrend: 8,
+      pendingLabTests: Number(pendingLabCount?.count ?? 0),
+      todayAppointments: Number(todayApptCount?.count ?? 0),
     };
   }
 

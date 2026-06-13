@@ -60,6 +60,7 @@ export const zh = {
     devices: "设备",
     system: "系统管理",
     dashboard: "仪表盘",
+    coreSystem: "核心系统",
     hrm: "人事考勤",
     makePayment: "收银台 (POS)",
     opdManagement: "门诊管理",

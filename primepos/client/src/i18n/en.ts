@@ -93,6 +93,7 @@ export const en = {
     devices: "Devices",
     system: "System",
     dashboard: "Dashboard",
+    coreSystem: "Core System",
     hrm: "HRM / Attendance",
     makePayment: "Make Payment (POS)",
     opdManagement: "OPD Management",
