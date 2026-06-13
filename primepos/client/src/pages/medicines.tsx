@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useTranslation } from "@/i18n";
 import { PageHeader } from "@/components/page-header";
 import { DataTable } from "@/components/data-table";
@@ -21,7 +22,8 @@ import {
   List, LayoutGrid, RefreshCw, Tag, FolderPlus, Printer, Barcode,
   PackageX, PackageCheck, Filter, ImagePlus, Trash,
   Upload, Download, FileSpreadsheet, FileText, FileDown,
-  History
+  History, BarChart2, ClipboardList, Truck, Bell, Receipt,
+  MapPin, ScanLine, Clock, ChevronRight, Stethoscope,
 } from "lucide-react";
 import { SearchInputWithBarcode } from "@/components/search-input-with-barcode";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -171,6 +173,60 @@ export default function MedicinesPage() {
   const { data: stockHistory = [], isLoading: stockHistoryLoading } = useQuery<StockAdjustment[]>({
     queryKey: ["/api/medicines", String(stockHistoryMed?.id ?? ""), "stock-history"],
     enabled: !!stockHistoryMed?.id,
+  });
+
+  /* ── Pharmacy tabs ── */
+  const [activeTab, setActiveTab] = useState("inventory");
+  const [expiryDays, setExpiryDays] = useState(90);
+
+  const { data: expiryAlerts = [] } = useQuery<Medicine[]>({
+    queryKey: ["/api/medicines/expiry-alerts", expiryDays],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl(`/api/medicines/expiry-alerts?days=${expiryDays}`), { credentials: "include" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    enabled: activeTab === "expiry",
+  });
+
+  const { data: lowStockAlerts = [] } = useQuery<Medicine[]>({
+    queryKey: ["/api/medicines/low-stock-alerts"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl("/api/medicines/low-stock-alerts"), { credentials: "include" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    enabled: activeTab === "lowstock",
+  });
+
+  const { data: pharmacyReport } = useQuery<any>({
+    queryKey: ["/api/pharmacy/report"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl("/api/pharmacy/report"), { credentials: "include" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    enabled: activeTab === "reports",
+  });
+
+  const { data: purchasesList = [] } = useQuery<any[]>({
+    queryKey: ["/api/medicine-purchases"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl("/api/medicine-purchases"), { credentials: "include" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    enabled: activeTab === "purchases",
+  });
+
+  const { data: pendingDispensing = [] } = useQuery<any[]>({
+    queryKey: ["/api/dispensing/pending"],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl("/api/dispensing/pending"), { credentials: "include" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    enabled: activeTab === "dispensing",
   });
 
   const totalPurchasePrice = form.purchasePrice * form.totalPcs;
@@ -1264,6 +1320,75 @@ export default function MedicinesPage() {
 
       <div className="flex flex-col flex-1 min-h-0">
         <div className="flex-1 overflow-auto p-4 space-y-4">
+
+        {/* ── Pharmacy Corner Banner ── */}
+        <div className="relative overflow-hidden rounded-2xl p-4 md:p-5 text-white shadow-lg"
+          style={{background:"linear-gradient(135deg,#16a34a 0%,#15803d 50%,#14532d 100%)"}}>
+          <div className="pointer-events-none absolute -right-10 -top-10 h-44 w-44 rounded-full" style={{background:"rgba(255,255,255,0.08)"}} />
+          <div className="pointer-events-none absolute right-16 bottom-0 h-28 w-28 rounded-full" style={{background:"rgba(255,255,255,0.05)"}} />
+          <div className="flex items-center gap-3 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 shrink-0">
+              <Pill className="h-6 w-6 text-white" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold leading-tight">Medicine Corner (Pharmacy)</h2>
+              <p className="text-white/70 text-xs">Full pharmacy POS · Inventory · Dispensing</p>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              {label:"Total Medicines",  value: totalMeds,         color:"bg-white/10"},
+              {label:"In Stock",         value: inStockCount,      color:"bg-emerald-500/20"},
+              {label:"Low Stock",        value: lowStockCount,     color: lowStockCount > 0 ? "bg-amber-500/30" : "bg-white/10"},
+              {label:"Out of Stock",     value: outOfStockCount,   color: outOfStockCount > 0 ? "bg-red-500/30" : "bg-white/10"},
+            ].map(s => (
+              <div key={s.label} className={`rounded-xl ${s.color} p-2.5 text-center`}>
+                <p className="text-xl font-bold">{s.value}</p>
+                <p className="text-[10px] text-white/70 leading-tight">{s.label}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* ── 8 Feature Cards ── */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+          {([
+            {Icon:ClipboardList, label:"Prescription Dispensing",   sub:"Auto-fetch from doctor rx",    color:"#6366f1", tab:"dispensing"},
+            {Icon:ScanLine,      label:"Search & Barcode Scan",     sub:"By name, generic or brand",    color:"#06b6d4", tab:"inventory"},
+            {Icon:MapPin,        label:"Stock Management",          sub:"Batch · Qty · Rack location",  color:"#10b981", tab:"inventory"},
+            {Icon:Bell,          label:"Expiry Date Alerts",        sub:"30 / 60 / 90-day warnings",    color:"#f59e0b", tab:"expiry"},
+            {Icon:Truck,         label:"Supplier & Purchase",       sub:"GRN · purchase invoice",       color:"#8b5cf6", tab:"purchases"},
+            {Icon:Receipt,       label:"Pharmacy POS Billing",      sub:"Cash · card · instant receipt",color:"#f43f5e", tab:"inventory"},
+            {Icon:ShieldAlert,   label:"Low Stock Alert",           sub:"Reorder level notifications",  color:"#f97316", tab:"lowstock"},
+            {Icon:BarChart2,     label:"Revenue & Stock Report",    sub:"Top medicines · daily sales",  color:"#0ea5e9", tab:"reports"},
+          ] as const).map(({Icon, label, sub, color, tab}) => (
+            <button key={label} onClick={() => setActiveTab(tab)}
+              className="flex items-start gap-2.5 rounded-xl border border-border/60 p-3 text-left hover:shadow-md transition-all hover:-translate-y-0.5 bg-card"
+              style={{borderLeftColor:color, borderLeftWidth:"3px"}}>
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{background:`${color}15`, border:`1px solid ${color}30`}}>
+                <Icon className="h-4 w-4" style={{color}} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold truncate">{label}</p>
+                <p className="text-[10px] text-muted-foreground leading-tight">{sub}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* ── Tab Navigation ── */}
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="h-9 w-full justify-start gap-0.5 rounded-xl overflow-x-auto">
+            <TabsTrigger value="inventory"  className="rounded-lg text-xs gap-1.5"><Package   className="h-3.5 w-3.5" /> Inventory</TabsTrigger>
+            <TabsTrigger value="expiry"     className="rounded-lg text-xs gap-1.5"><Clock      className="h-3.5 w-3.5" /> Expiry{expiryAlerts.length > 0 && <span className="ml-1 rounded-full bg-amber-500 px-1.5 py-0 text-[9px] text-white">{expiryAlerts.length}</span>}</TabsTrigger>
+            <TabsTrigger value="lowstock"   className="rounded-lg text-xs gap-1.5"><ShieldAlert className="h-3.5 w-3.5" /> Low Stock</TabsTrigger>
+            <TabsTrigger value="purchases"  className="rounded-lg text-xs gap-1.5"><Truck       className="h-3.5 w-3.5" /> Purchases</TabsTrigger>
+            <TabsTrigger value="dispensing" className="rounded-lg text-xs gap-1.5"><Stethoscope className="h-3.5 w-3.5" /> Dispensing</TabsTrigger>
+            <TabsTrigger value="reports"    className="rounded-lg text-xs gap-1.5"><BarChart2   className="h-3.5 w-3.5" /> Reports</TabsTrigger>
+          </TabsList>
+
+          {/* ─── Inventory Tab ─── */}
+          <TabsContent value="inventory" className="mt-3 space-y-4">
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3" data-testid="medicine-stats">
           {[
             { key: "total", label: t("medicines.totalItems"), gradient: "from-blue-500 to-blue-600", value: totalMeds, icon: Package, testId: "stat-total-meds" },
@@ -1505,8 +1630,332 @@ export default function MedicinesPage() {
             )}
           </CardContent>
         </Card>
+          </TabsContent>
+
+          {/* ─── Expiry Alerts Tab ─── */}
+          <TabsContent value="expiry" className="mt-3 space-y-4">
+            <Card>
+              <CardHeader className="p-4 pb-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-amber-500" />
+                    <CardTitle className="text-sm font-semibold">Expiry Date Alerts</CardTitle>
+                    <Badge variant="secondary" className="text-[10px]">{expiryAlerts.length}</Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {([30, 60, 90] as const).map(d => (
+                      <Button key={d} variant={expiryDays === d ? "default" : "outline"} size="sm"
+                        className="h-7 text-xs px-2" onClick={() => setExpiryDays(d)}>
+                        {d}d
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">Medicines expiring within the next {expiryDays} days</p>
+              </CardHeader>
+              <CardContent className="p-4 pt-0">
+                {expiryAlerts.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 text-center">
+                    <CheckCircle2 className="h-10 w-10 text-emerald-500 mb-2" />
+                    <p className="text-sm font-medium text-emerald-600">No medicines expiring in {expiryDays} days</p>
+                    <p className="text-xs text-muted-foreground">Your pharmacy stock is safe</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left p-2 font-medium text-muted-foreground text-xs">Medicine</th>
+                          <th className="text-left p-2 font-medium text-muted-foreground text-xs">Category</th>
+                          <th className="text-left p-2 font-medium text-muted-foreground text-xs">Batch No</th>
+                          <th className="text-right p-2 font-medium text-muted-foreground text-xs">Stock</th>
+                          <th className="text-right p-2 font-medium text-muted-foreground text-xs">Expiry Date</th>
+                          <th className="text-right p-2 font-medium text-muted-foreground text-xs">Days Left</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {expiryAlerts.map(m => {
+                          const exp = new Date(m.expiryDate!);
+                          const daysLeft = Math.ceil((exp.getTime() - Date.now()) / 86400000);
+                          const urgency = daysLeft <= 30 ? "text-red-600 dark:text-red-400" : daysLeft <= 60 ? "text-amber-600 dark:text-amber-400" : "text-yellow-600 dark:text-yellow-400";
+                          return (
+                            <tr key={m.id} className="border-b hover:bg-muted/30 transition-colors">
+                              <td className="p-2">
+                                <p className="font-medium text-xs">{m.name}</p>
+                                <p className="text-[10px] text-muted-foreground">{m.manufacturer || "—"}</p>
+                              </td>
+                              <td className="p-2 text-xs">{m.category || "—"}</td>
+                              <td className="p-2 text-xs font-mono">{m.batchNo || "—"}</td>
+                              <td className="p-2 text-right text-xs">{m.stockCount}</td>
+                              <td className="p-2 text-right text-xs">{exp.toLocaleDateString()}</td>
+                              <td className="p-2 text-right">
+                                <Badge variant="outline" className={`text-[10px] ${urgency} border-current`}>
+                                  {daysLeft}d
+                                </Badge>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ─── Low Stock Tab ─── */}
+          <TabsContent value="lowstock" className="mt-3 space-y-4">
+            <Card className="border-amber-200 dark:border-amber-800">
+              <CardHeader className="p-4 pb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 text-amber-500" />
+                  <CardTitle className="text-sm font-semibold">Low Stock Alerts</CardTitle>
+                  <Badge variant="secondary" className="text-[10px] bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">{lowStockAlerts.length}</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">Medicines at or below reorder level — action needed</p>
+              </CardHeader>
+              <CardContent className="p-4 pt-0">
+                {lowStockAlerts.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 text-center">
+                    <PackageCheck className="h-10 w-10 text-emerald-500 mb-2" />
+                    <p className="text-sm font-medium text-emerald-600">All medicines are adequately stocked</p>
+                    <p className="text-xs text-muted-foreground">No reorder needed at this time</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {lowStockAlerts.map(m => {
+                      const threshold = (m as any).reorderLevel ?? m.stockAlert ?? 10;
+                      const pct = threshold > 0 ? Math.min(100, (m.stockCount / threshold) * 100) : 0;
+                      const isCritical = m.stockCount === 0;
+                      return (
+                        <div key={m.id} className={`rounded-xl border p-3 ${isCritical ? "border-red-200 bg-red-50/50 dark:border-red-800 dark:bg-red-950/20" : "border-amber-200 bg-amber-50/50 dark:border-amber-800 dark:bg-amber-950/20"}`}>
+                          <div className="flex items-start justify-between gap-1 mb-2">
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{m.name}</p>
+                              <p className="text-[10px] text-muted-foreground">{m.category || "—"}</p>
+                            </div>
+                            <Badge variant="outline" className={`text-[9px] shrink-0 ${isCritical ? "border-red-400 text-red-600 bg-red-100" : "border-amber-400 text-amber-600 bg-amber-100"}`}>
+                              {isCritical ? "Out" : "Low"}
+                            </Badge>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex justify-between text-[10px]">
+                              <span className="text-muted-foreground">Stock</span>
+                              <span className={`font-bold ${isCritical ? "text-red-600" : "text-amber-600"}`}>{m.stockCount} / {threshold} min</span>
+                            </div>
+                            <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                              <div className={`h-full rounded-full transition-all ${isCritical ? "bg-red-500" : "bg-amber-500"}`} style={{width:`${pct}%`}} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ─── Purchases / GRN Tab ─── */}
+          <TabsContent value="purchases" className="mt-3 space-y-4">
+            <Card>
+              <CardHeader className="p-4 pb-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2">
+                    <Truck className="h-4 w-4 text-purple-500" />
+                    <CardTitle className="text-sm font-semibold">Supplier & Purchase (GRN)</CardTitle>
+                    <Badge variant="secondary" className="text-[10px]">{purchasesList.length}</Badge>
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground">Goods Received Notes — supplier invoices and purchase history</p>
+              </CardHeader>
+              <CardContent className="p-4 pt-0">
+                {purchasesList.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 text-center">
+                    <Truck className="h-10 w-10 text-muted-foreground/30 mb-2" />
+                    <p className="text-sm font-medium">No purchase records yet</p>
+                    <p className="text-xs text-muted-foreground">Purchase history will appear here once medicine stock is purchased</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left p-2 font-medium text-muted-foreground text-xs">Date</th>
+                          <th className="text-left p-2 font-medium text-muted-foreground text-xs">Supplier</th>
+                          <th className="text-left p-2 font-medium text-muted-foreground text-xs">Invoice #</th>
+                          <th className="text-right p-2 font-medium text-muted-foreground text-xs">Items</th>
+                          <th className="text-right p-2 font-medium text-muted-foreground text-xs">Total</th>
+                          <th className="text-center p-2 font-medium text-muted-foreground text-xs">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {purchasesList.map((p: any) => (
+                          <tr key={p.id} className="border-b hover:bg-muted/30 transition-colors">
+                            <td className="p-2 text-xs text-muted-foreground">{p.purchaseDate ? new Date(p.purchaseDate).toLocaleDateString() : "—"}</td>
+                            <td className="p-2 text-xs font-medium">{p.supplierName || "—"}</td>
+                            <td className="p-2 text-xs font-mono">{p.invoiceNo || "—"}</td>
+                            <td className="p-2 text-right text-xs">{p.itemCount ?? "—"}</td>
+                            <td className="p-2 text-right text-xs font-semibold text-violet-600">${Number(p.totalAmount || 0).toFixed(2)}</td>
+                            <td className="p-2 text-center">
+                              <Badge variant="outline" className="text-[9px]">{p.status || "received"}</Badge>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ─── Dispensing Tab ─── */}
+          <TabsContent value="dispensing" className="mt-3 space-y-4">
+            <Card>
+              <CardHeader className="p-4 pb-3">
+                <div className="flex items-center gap-2">
+                  <Stethoscope className="h-4 w-4 text-indigo-500" />
+                  <CardTitle className="text-sm font-semibold">Prescription-Linked Dispensing</CardTitle>
+                  <Badge variant="secondary" className="text-[10px]">{pendingDispensing.length} pending</Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">OPD active visits with prescriptions awaiting medicine dispensing</p>
+              </CardHeader>
+              <CardContent className="p-4 pt-0">
+                {pendingDispensing.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-10 text-center">
+                    <ClipboardList className="h-10 w-10 text-muted-foreground/30 mb-2" />
+                    <p className="text-sm font-medium">No pending dispensing</p>
+                    <p className="text-xs text-muted-foreground">Active OPD visits with prescriptions will appear here</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {pendingDispensing.map((visit: any) => (
+                      <div key={visit.id} className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/30 dark:bg-indigo-950/20 p-3">
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <div>
+                            <p className="text-xs font-semibold">{visit.patientName || `Patient #${visit.patientId}`}</p>
+                            <p className="text-[10px] text-muted-foreground">Dr. {visit.doctorName || "—"} · {visit.visitDate ? new Date(visit.visitDate).toLocaleDateString() : "—"}</p>
+                          </div>
+                          <Badge variant="outline" className="text-[9px] border-indigo-400 text-indigo-600 bg-indigo-100 shrink-0">Pending</Badge>
+                        </div>
+                        <div className="rounded-lg bg-white dark:bg-slate-900 border p-2.5">
+                          <p className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-1">Prescription</p>
+                          <p className="text-xs whitespace-pre-wrap leading-relaxed">{visit.prescription}</p>
+                        </div>
+                        <div className="mt-2 flex gap-2">
+                          <Button size="sm" className="h-7 text-xs bg-indigo-600 hover:bg-indigo-700">
+                            <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Mark Dispensed
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* ─── Reports Tab ─── */}
+          <TabsContent value="reports" className="mt-3 space-y-4">
+            {!pharmacyReport ? (
+              <div className="flex items-center justify-center py-16">
+                <div className="text-center">
+                  <BarChart2 className="h-10 w-10 text-muted-foreground/30 mx-auto mb-2" />
+                  <p className="text-sm text-muted-foreground">Loading pharmacy report…</p>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Summary KPIs */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[
+                    {label:"Total Items",       value: pharmacyReport.totalItems,                              icon: Package,    gradient:"from-blue-500 to-blue-600"},
+                    {label:"Stock Value",        value: `$${Number(pharmacyReport.totalStockValue).toFixed(0)}`,icon: DollarSign,  gradient:"from-violet-500 to-violet-600"},
+                    {label:"Sales Potential",   value: `$${Number(pharmacyReport.totalSalesValue).toFixed(0)}`,icon: TrendingUp,  gradient:"from-emerald-500 to-emerald-600"},
+                    {label:"Expiring ≤30d",     value: pharmacyReport.expiringIn30,                           icon: Clock,       gradient:"from-amber-500 to-amber-600"},
+                    {label:"Expiring ≤90d",     value: pharmacyReport.expiringIn90,                           icon: Bell,        gradient:"from-yellow-500 to-yellow-600"},
+                    {label:"Expired",           value: pharmacyReport.expired,                                 icon: AlertTriangle,gradient:"from-red-500 to-red-600"},
+                    {label:"Low Stock",         value: pharmacyReport.lowStockCount,                          icon: ShieldAlert, gradient:"from-orange-500 to-orange-600"},
+                    {label:"Out of Stock",      value: pharmacyReport.outOfStock,                             icon: PackageX,   gradient:"from-rose-500 to-rose-600"},
+                  ].map(s => (
+                    <Card key={s.label}>
+                      <CardContent className="p-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className={`flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br ${s.gradient} shrink-0`}>
+                            <s.icon className="h-4 w-4 text-white" />
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-wide">{s.label}</p>
+                            <p className="text-lg font-bold">{s.value}</p>
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+
+                {/* Top Medicines by Value + Category Breakdown */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card>
+                    <CardHeader className="p-4 pb-2">
+                      <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                        <TrendingUp className="h-4 w-4 text-emerald-500" /> Top Medicines by Stock Value
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4 pt-0">
+                      <div className="space-y-2">
+                        {(pharmacyReport.topByValue || []).map((m: any, i: number) => (
+                          <div key={m.id} className="flex items-center gap-2">
+                            <span className="text-[10px] text-muted-foreground w-4 text-right">{i + 1}.</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-medium truncate">{m.name}</p>
+                              <div className="h-1 rounded-full bg-muted overflow-hidden mt-0.5">
+                                <div className="h-full rounded-full bg-gradient-to-r from-blue-500 to-violet-500"
+                                  style={{width:`${Math.min(100, (m.purchaseValue / (pharmacyReport.topByValue[0]?.purchaseValue || 1)) * 100)}%`}} />
+                              </div>
+                            </div>
+                            <span className="text-xs font-semibold text-violet-600 shrink-0">${m.purchaseValue.toFixed(0)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card>
+                    <CardHeader className="p-4 pb-2">
+                      <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                        <Tag className="h-4 w-4 text-blue-500" /> Stock by Category
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="p-4 pt-0">
+                      <div className="space-y-2">
+                        {Object.entries(pharmacyReport.categoryBreakdown || {}).sort(([,a],[,b]) => (b as any).count - (a as any).count).slice(0, 8).map(([cat, data]: any) => (
+                          <div key={cat} className="flex items-center gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex justify-between items-center mb-0.5">
+                                <p className="text-xs font-medium truncate">{cat}</p>
+                                <span className="text-[10px] text-muted-foreground">{data.count} items</span>
+                              </div>
+                              <div className="h-1 rounded-full bg-muted overflow-hidden">
+                                <div className="h-full rounded-full bg-gradient-to-r from-cyan-500 to-blue-500"
+                                  style={{width:`${Math.min(100, (data.value / Math.max(...Object.values(pharmacyReport.categoryBreakdown).map((d: any) => d.value), 1)) * 100)}%`}} />
+                              </div>
+                            </div>
+                            <span className="text-xs font-semibold text-blue-600 shrink-0">${data.value.toFixed(0)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              </>
+            )}
+          </TabsContent>
+        </Tabs>
         </div>
-        {medicinesTotal > 0 && (
+        {activeTab === "inventory" && medicinesTotal > 0 && (
           <div className="shrink-0 bg-background px-4 py-3">
             <TablePagination page={page} pageSize={pageSize} total={medicinesTotal} onPageChange={setPage} onPageSizeChange={(v) => { setPageSize(v); setPage(1); }} fixedAtBottom />
           </div>

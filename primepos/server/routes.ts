@@ -3018,6 +3018,85 @@ export async function registerRoutes(
     }
   });
 
+  /* ── Expiry Alerts ── */
+  app.get("/api/medicines/expiry-alerts", async (req, res) => {
+    try {
+      const days = parseInt((req.query.days as string) || "90", 10) || 90;
+      const allMeds = await storage.getMedicines();
+      const now = new Date();
+      const cutoff = new Date(now.getTime() + days * 86400000);
+      const alerts = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate);
+        return exp <= cutoff && exp >= now;
+      }).sort((a: any, b: any) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+      res.json(alerts);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  /* ── Low Stock Alerts ── */
+  app.get("/api/medicines/low-stock-alerts", async (req, res) => {
+    try {
+      const allMeds = await storage.getMedicines();
+      const alerts = allMeds.filter((m: any) => m.isActive && m.stockCount <= (m.reorderLevel ?? m.stockAlert ?? 10))
+        .sort((a: any, b: any) => a.stockCount - b.stockCount);
+      res.json(alerts);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  /* ── Pharmacy Report ── */
+  app.get("/api/pharmacy/report", async (req, res) => {
+    try {
+      const allMeds = await storage.getMedicines();
+      const purchases = await storage.getMedicinePurchases();
+      const totalItems = allMeds.length;
+      const totalStockValue = allMeds.reduce((s: number, m: any) => s + Number(m.totalPurchasePrice || 0), 0);
+      const totalSalesValue = allMeds.reduce((s: number, m: any) => s + (Number(m.sellingPriceLocal || 0) * (m.stockCount || 0)), 0);
+      const expiringIn30 = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate); const now = new Date();
+        const diff = (exp.getTime() - now.getTime()) / 86400000;
+        return diff >= 0 && diff <= 30;
+      }).length;
+      const expiringIn90 = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        const exp = new Date(m.expiryDate); const now = new Date();
+        const diff = (exp.getTime() - now.getTime()) / 86400000;
+        return diff >= 0 && diff <= 90;
+      }).length;
+      const expired = allMeds.filter((m: any) => {
+        if (!m.expiryDate) return false;
+        return new Date(m.expiryDate) < new Date();
+      }).length;
+      const lowStockCount = allMeds.filter((m: any) => m.isActive && m.stockCount > 0 && m.stockCount <= (m.reorderLevel ?? m.stockAlert ?? 10)).length;
+      const outOfStock = allMeds.filter((m: any) => m.isActive && m.stockCount === 0).length;
+      const topByValue = [...allMeds]
+        .sort((a: any, b: any) => Number(b.totalPurchasePrice || 0) - Number(a.totalPurchasePrice || 0))
+        .slice(0, 10)
+        .map((m: any) => ({ id: m.id, name: m.name, category: m.category, stockCount: m.stockCount, purchaseValue: Number(m.totalPurchasePrice || 0), salesValue: Number(m.sellingPriceLocal || 0) * (m.stockCount || 0) }));
+      const recentPurchases = purchases.slice(0, 5);
+      const categoryBreakdown = allMeds.reduce((acc: any, m: any) => {
+        const cat = m.category || "Uncategorized";
+        if (!acc[cat]) acc[cat] = { count: 0, value: 0 };
+        acc[cat].count += 1;
+        acc[cat].value += Number(m.totalPurchasePrice || 0);
+        return acc;
+      }, {});
+      res.json({ totalItems, totalStockValue, totalSalesValue, expiringIn30, expiringIn90, expired, lowStockCount, outOfStock, topByValue, recentPurchases, categoryBreakdown });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  /* ── Dispensing (OPD prescriptions pending) ── */
+  app.get("/api/dispensing/pending", async (req, res) => {
+    try {
+      const visits = await storage.getOpdVisits();
+      const pending = visits.filter((v: any) =>
+        v.status === "active" && v.prescription && v.prescription.trim() !== ""
+      );
+      res.json(pending);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
   app.post("/api/medicines", async (req, res) => {
     try {
       const data = validateBody(insertMedicineSchema, req.body) as Record<string, unknown>;

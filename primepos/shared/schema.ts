@@ -111,11 +111,15 @@ export const medicines = pgTable("medicines", {
   stockCount: integer("stock_count").notNull().default(0),
   totalStock: integer("total_stock").notNull().default(0),
   stockAlert: integer("stock_alert").notNull().default(10),
+  reorderLevel: integer("reorder_level").default(10),
   imageUrl: text("image_url"),
   quantity: integer("quantity").notNull().default(0),
   unitPrice: numeric("unit_price", { precision: 10, scale: 2 }).notNull().default("0"),
   sellingPrice: numeric("selling_price", { precision: 10, scale: 2 }).notNull().default("0"),
   isActive: boolean("is_active").notNull().default(true),
+  rackLocation: text("rack_location"),
+  brandName: text("brand_name"),
+  barcode: text("barcode"),
 });
 
 export const insertMedicineSchema = createInsertSchema(medicines).omit({ id: true } as any);
