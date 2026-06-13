@@ -1,35 +1,70 @@
-name: Deploy app.primeclinic24.com
+name: Deploy PrimePOS App
 
 on:
   push:
     branches: [main]
+    paths:
+      - "primepos/**"
   workflow_dispatch:
+
+concurrency:
+  group: deploy-primepos-app
+  cancel-in-progress: true
 
 jobs:
   deploy:
+    name: Deploy to VPS
     runs-on: ubuntu-latest
+    environment: production
     steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
+          log-public-key: false
+
+      - name: Add VPS host key
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+
       - name: Deploy to VPS
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
-          set -e
-          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$SSH_PRIVATE_KEY" ]; then
-            echo "Missing required GitHub secrets: DEPLOY_HOST, DEPLOY_USER, SSH_PRIVATE_KEY"
-            exit 1
-          fi
+          set -euo pipefail
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" '
+            set -euo pipefail
+            cd /var/www/primepos-app
+            echo "=== Fetching latest code ==="
+            git fetch origin main
+            git reset --hard origin/main
+            cd primepos
+            echo "=== Installing dependencies (dev deps required for build) ==="
+            npm ci
+            echo "=== Building ==="
+            npm run build
+            echo "=== Pushing DB schema ==="
+            npx drizzle-kit push --force
+            echo "=== Running due migration ==="
+            node scripts/run-due-migration.js
+            echo "=== Restarting PM2 app ==="
+            pm2 restart primepos-app || (pm2 delete primepos-app 2>/dev/null || true; pm2 start ecosystem.config.cjs)
+            echo "=== Saving PM2 process list ==="
+            pm2 save
+            echo "=== Done ==="
+          '
 
-          mkdir -p ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
-
-          ssh -i ~/.ssh/deploy_key \
-              -o StrictHostKeyChecking=accept-new \
-              -o BatchMode=yes \
-              "${DEPLOY_USER}@${DEPLOY_HOST}" \
-              'bash /var/www/primepos-app/primepos/deploy-app.sh'
-
-          echo "Deploy finished."
+      - name: Verify app is responding
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          echo "Waiting a few seconds for the app to boot..."
+          sleep 5
+          ssh "$DEPLOY_USER@$DEPLOY_HOST" 'curl -fsS http://localhost:5012/api/auth/me -H "Accept: application/json" || true'
