@@ -13,7 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { FileText, Printer, Pill, Stethoscope, MoreVertical, Filter, Pencil, Plus, X, Trash2, Eye, ChevronRight, Copy, History, QrCode, Smartphone, UserCheck, BellRing, FlaskConical, BookTemplate, Scan, ArrowRight, ClipboardList, Microscope } from "lucide-react";
+import {
+  FileText, Printer, Pill, Stethoscope, MoreVertical, Filter, Pencil, Plus, X,
+  Trash2, Eye, ArrowLeft, UserCheck, ClipboardList, ArrowRight, Save,
+  QrCode, Copy, History, BellRing, Scan, BookOpen, Microscope,
+} from "lucide-react";
 import { useLocation } from "wouter";
 import { apiRequest, queryClient, getApiUrl, normalizePaginatedResponse } from "@/lib/queryClient";
 import { printPrescription, type PrescriptionLine } from "@/lib/prescription-print";
@@ -28,15 +32,25 @@ import type { Patient, Doctor, ClinicSettings, Service, Injection, Medicine, Pac
 
 const dateToYMD = (d: Date) => d.toISOString().split("T")[0];
 
-function parsePrescriptionJson(prescription: string | null | undefined): { lines: PrescriptionLine[]; notes: string } {
-  if (!prescription || !prescription.trim()) return { lines: [], notes: "" };
+function parsePrescriptionJson(prescription: string | null | undefined): {
+  lines: PrescriptionLine[];
+  notes: string;
+  chiefComplaint: string;
+  history: string;
+  examFindings: string;
+  investigations: string;
+  advice: string;
+  followUpDate: string;
+} {
+  const empty = { lines: [], notes: "", chiefComplaint: "", history: "", examFindings: "", investigations: "", advice: "", followUpDate: "" };
+  if (!prescription || !prescription.trim()) return empty;
   const t = prescription.trim();
   if (t.startsWith("{")) {
     try {
-      const p = JSON.parse(t) as { lines?: Array<Record<string, unknown>>; notes?: string };
+      const p = JSON.parse(t) as Record<string, unknown>;
       const rawLines = Array.isArray(p.lines) ? p.lines : [];
-      const lines: PrescriptionLine[] = rawLines.map((line) => {
-        const name = [line.name, line.medicineName, line.itemName].find((v) => typeof v === "string" && v.trim()) as string | undefined;
+      const lines: PrescriptionLine[] = (rawLines as Array<Record<string, unknown>>).map((line) => {
+        const name = [line.name, line.medicineName, line.itemName].find((v) => typeof v === "string" && (v as string).trim()) as string | undefined;
         return {
           medicineId: line.medicineId != null ? Number(line.medicineId) : undefined,
           serviceId: line.serviceId != null ? Number(line.serviceId) : undefined,
@@ -53,12 +67,18 @@ function parsePrescriptionJson(prescription: string | null | undefined): { lines
       return {
         lines,
         notes: typeof p.notes === "string" ? p.notes : "",
+        chiefComplaint: typeof p.chiefComplaint === "string" ? p.chiefComplaint : "",
+        history: typeof p.history === "string" ? p.history : "",
+        examFindings: typeof p.examFindings === "string" ? p.examFindings : "",
+        investigations: typeof p.investigations === "string" ? p.investigations : "",
+        advice: typeof p.advice === "string" ? p.advice : "",
+        followUpDate: typeof p.followUpDate === "string" ? p.followUpDate : "",
       };
     } catch {
-      return { lines: [], notes: t };
+      return { ...empty, notes: t };
     }
   }
-  return { lines: [], notes: t };
+  return empty;
 }
 
 export default function PrescriptionsPage() {
@@ -67,25 +87,14 @@ export default function PrescriptionsPage() {
   const auth = useAuth();
   const { canView, canAdd, canEdit, canDelete } = usePermissions("opd");
   const [, setLocation] = useLocation();
+
+  // ── Filter state ──
   const [fromDate, setFromDate] = useState(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() - 1);
-    return dateToYMD(d);
+    const d = new Date(); d.setMonth(d.getMonth() - 1); return dateToYMD(d);
   });
   const [toDate, setToDate] = useState(() => dateToYMD(new Date()));
   const [doctorFilter, setDoctorFilter] = useState<string>("all");
-  const [editVisit, setEditVisit] = useState<any | null>(null);
-  const [editDoctor, setEditDoctor] = useState("");
-  const [editSymptoms, setEditSymptoms] = useState("");
-  const [editDiagnosis, setEditDiagnosis] = useState("");
-  const [editLines, setEditLines] = useState<PrescriptionLine[]>([]);
-  const [editNotes, setEditNotes] = useState("");
-  const [editBarcodeInput, setEditBarcodeInput] = useState("");
-  const [editSearchValue, setEditSearchValue] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedVisitIds, setSelectedVisitIds] = useState<Set<number>>(new Set());
-  const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; ids: number[] }>({ open: false, ids: [] });
-  const [viewVisit, setViewVisit] = useState<any | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -97,17 +106,29 @@ export default function PrescriptionsPage() {
   }, [searchTerm]);
   useEffect(() => { setPage(1); }, [debouncedSearch, fromDate, toDate, doctorFilter]);
 
+  // ── Edit form state ──
+  const [editVisit, setEditVisit] = useState<any | null>(null);
+  const [editDoctor, setEditDoctor] = useState("");
+  const [editChiefComplaint, setEditChiefComplaint] = useState("");
+  const [editHistory, setEditHistory] = useState("");
+  const [editExamFindings, setEditExamFindings] = useState("");
+  const [editDiagnosis, setEditDiagnosis] = useState("");
+  const [editInvestigations, setEditInvestigations] = useState("");
+  const [editAdvice, setEditAdvice] = useState("");
+  const [editFollowUpDate, setEditFollowUpDate] = useState("");
+  const [editLines, setEditLines] = useState<PrescriptionLine[]>([]);
+  const [editNotes, setEditNotes] = useState("");
+  const [editBarcodeInput, setEditBarcodeInput] = useState("");
+  const [editSearchValue, setEditSearchValue] = useState("");
+
+  // ── View / delete state ──
+  const [viewVisit, setViewVisit] = useState<any | null>(null);
+  const [selectedVisitIds, setSelectedVisitIds] = useState<Set<number>>(new Set());
+  const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; ids: number[] }>({ open: false, ids: [] });
+
   const prescriptionBarcodeValue = (viewVisit?.visitId || "").replace(/[^A-Za-z0-9\-]/g, "") || "";
 
-  const queryParams = useMemo(() => {
-    const p = new URLSearchParams();
-    p.set("fromDate", fromDate);
-    p.set("toDate", toDate);
-    p.set("hasPrescription", "true");
-    if (doctorFilter && doctorFilter !== "all") p.set("doctorName", doctorFilter);
-    return p.toString();
-  }, [fromDate, toDate, doctorFilter]);
-
+  // ── Queries ──
   const visitsQueryKey = ["/api/prescriptions-paginated", page, pageSize, fromDate, toDate, doctorFilter, debouncedSearch];
   const { data: visitsData, isLoading: visitsLoading } = useQuery<{ items: any[]; total: number }>({
     queryKey: visitsQueryKey,
@@ -121,8 +142,7 @@ export default function PrescriptionsPage() {
       if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       const res = await fetch(getApiUrl(`/api/prescriptions-paginated?${params}`), { credentials: "include" });
       if (!res.ok) throw new Error(await res.text());
-      const raw = await res.json();
-      return normalizePaginatedResponse(raw);
+      return normalizePaginatedResponse(await res.json());
     },
   });
   const visits = visitsData?.items ?? [];
@@ -132,8 +152,7 @@ export default function PrescriptionsPage() {
     queryKey: ["/api/prescriptions-stats", fromDate, toDate, doctorFilter],
     queryFn: async () => {
       const p = new URLSearchParams();
-      p.set("fromDate", fromDate);
-      p.set("toDate", toDate);
+      p.set("fromDate", fromDate); p.set("toDate", toDate);
       if (doctorFilter && doctorFilter !== "all") p.set("doctorName", doctorFilter);
       const res = await fetch(getApiUrl(`/api/prescriptions-stats?${p}`), { credentials: "include" });
       if (!res.ok) throw new Error(await res.text());
@@ -141,7 +160,7 @@ export default function PrescriptionsPage() {
     },
   });
 
-  const needsModalData = !!editVisit || !!viewVisit;
+  const needsMedData = !!editVisit || !!viewVisit;
   const { data: patients = [] } = useQuery<Patient[]>({ queryKey: ["/api/patients"] });
   const { data: doctors = [] } = useQuery<Doctor[]>({ queryKey: ["/api/doctors"] });
   const doctorsList = (doctors as Doctor[]) || [];
@@ -150,11 +169,23 @@ export default function PrescriptionsPage() {
     return d?.specialization ? (d.specialization as string).split(",").map((x) => x.trim()).filter(Boolean) : [];
   };
   const { data: settings } = useQuery<ClinicSettings | null>({ queryKey: ["/api/settings"] });
-  const { data: services = [] } = useQuery<Service[]>({ queryKey: ["/api/services"], enabled: needsModalData });
-  const { data: injections = [] } = useQuery<Injection[]>({ queryKey: ["/api/injections"], enabled: needsModalData });
-  const { data: medicines = [] } = useQuery<Medicine[]>({ queryKey: ["/api/medicines"], enabled: needsModalData });
-  const { data: packagesList = [] } = useQuery<PackageType[]>({ queryKey: ["/api/packages"], enabled: needsModalData });
+  const { data: services = [] } = useQuery<Service[]>({ queryKey: ["/api/services"], enabled: needsMedData });
+  const { data: injections = [] } = useQuery<Injection[]>({ queryKey: ["/api/injections"], enabled: needsMedData });
+  const { data: medicines = [] } = useQuery<Medicine[]>({ queryKey: ["/api/medicines"], enabled: needsMedData });
+  const { data: packagesList = [] } = useQuery<PackageType[]>({ queryKey: ["/api/packages"], enabled: needsMedData });
 
+  // ── Patient's previous prescriptions (for "copy previous") ──
+  const { data: patientVisits = [] } = useQuery<any[]>({
+    queryKey: ["/api/opd-visits", editVisit?.patientId],
+    queryFn: async () => {
+      const res = await fetch(getApiUrl(`/api/opd-visits?patientId=${editVisit!.patientId}`), { credentials: "include" });
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!editVisit?.patientId,
+  });
+
+  // ── Handlers ──
   const handlePrint = (row: any) => {
     const patient = patients.find((p) => p.id === row.patientId);
     const printedAtStr = new Date().toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -163,21 +194,10 @@ export default function PrescriptionsPage() {
       ? { ...row.doctorUser, specialization: (specStr || row.doctorUser.specialization) ?? null }
       : (row.doctorName ? { fullName: row.doctorName, qualification: null, signatureUrl: null, specialization: specStr || null } : undefined);
     printPrescription(
-      {
-        visitId: row.visitId,
-        doctorName: row.doctorName,
-        visitDate: row.visitDate,
-        prescription: row.prescription,
-        diagnosis: row.diagnosis,
-        symptoms: row.symptoms,
-      },
+      { visitId: row.visitId, doctorName: row.doctorName, visitDate: row.visitDate, prescription: row.prescription, diagnosis: row.diagnosis, symptoms: row.symptoms },
       patient ?? null,
       settings ? { clinicName: settings.clinicName ?? undefined, address: settings.address ?? undefined, phone: settings.phone ?? undefined, email: settings.email ?? undefined, logo: settings.logo ?? undefined, printPageSize: settings.printPageSize ?? undefined } : null,
-      {
-        doctor: doctorOption,
-        printedBy: auth?.fullName ?? "—",
-        printedAt: printedAtStr,
-      }
+      { doctor: doctorOption, printedBy: auth?.fullName ?? "—", printedAt: printedAtStr }
     );
   };
 
@@ -201,17 +221,12 @@ export default function PrescriptionsPage() {
           : (updated.doctorName ? { fullName: updated.doctorName, qualification: null, signatureUrl: null, specialization: specStr || null } : undefined);
         printPrescription(
           { visitId: editVisit.visitId, doctorName: updated.doctorName, visitDate: updated.visitDate, prescription: updated.prescription, diagnosis: updated.diagnosis, symptoms: updated.symptoms },
-          patient ?? null,
-          settingsForPrint,
-          {
-            doctor: doctorOption,
-            printedBy: auth?.fullName ?? "—",
-            printedAt: printedAtStr,
-          }
+          patient ?? null, settingsForPrint,
+          { doctor: doctorOption, printedBy: auth?.fullName ?? "—", printedAt: printedAtStr }
         );
       }
       setEditVisit(null);
-      toast({ title: "Prescription updated" });
+      toast({ title: "Prescription saved successfully" });
     },
     onError: (err: Error) => {
       toast({ title: "Error", description: err.message, variant: "destructive" });
@@ -238,38 +253,44 @@ export default function PrescriptionsPage() {
   });
 
   const openEdit = (row: any) => {
+    const parsed = parsePrescriptionJson(row.prescription);
     setEditVisit(row);
     setEditDoctor(row.doctorName || "");
-    setEditSymptoms(row.symptoms || "");
+    setEditChiefComplaint(parsed.chiefComplaint || row.symptoms || "");
+    setEditHistory(parsed.history || "");
+    setEditExamFindings(parsed.examFindings || "");
     setEditDiagnosis(row.diagnosis || "");
-    const { lines, notes } = parsePrescriptionJson(row.prescription);
-    setEditLines(lines);
-    setEditNotes(notes);
+    setEditInvestigations(parsed.investigations || "");
+    setEditAdvice(parsed.advice || "");
+    setEditFollowUpDate(parsed.followUpDate || "");
+    setEditLines(parsed.lines);
+    setEditNotes(parsed.notes || row.notes || "");
     setEditBarcodeInput("");
+    setEditSearchValue("");
+    setViewVisit(null);
   };
 
   const handleEditSave = (printAfterSave?: boolean) => {
     if (!editVisit) return;
     const prescriptionPayload = JSON.stringify({
       lines: editLines.map((l) => ({
-        medicineId: l.medicineId,
-        serviceId: l.serviceId,
-        injectionId: l.injectionId,
-        packageId: l.packageId,
-        type: l.type,
-        name: l.name ?? "",
-        dosage: l.dosage || "",
-        duration: l.duration || "",
-        frequency: l.frequency || "",
-        instructions: l.instructions || "",
+        medicineId: l.medicineId, serviceId: l.serviceId, injectionId: l.injectionId, packageId: l.packageId,
+        type: l.type, name: l.name ?? "",
+        dosage: l.dosage || "", duration: l.duration || "", frequency: l.frequency || "", instructions: l.instructions || "",
       })),
       notes: editNotes,
+      chiefComplaint: editChiefComplaint,
+      history: editHistory,
+      examFindings: editExamFindings,
+      investigations: editInvestigations,
+      advice: editAdvice,
+      followUpDate: editFollowUpDate,
     });
     updateVisitMutation.mutate({
       id: editVisit.id,
       data: {
         doctorName: editDoctor,
-        symptoms: editSymptoms,
+        symptoms: editChiefComplaint,
         diagnosis: editDiagnosis,
         prescription: prescriptionPayload,
         notes: editNotes,
@@ -278,13 +299,26 @@ export default function PrescriptionsPage() {
     });
   };
 
+  const handleCopyPrevious = () => {
+    const prev = (patientVisits as any[])
+      .filter((v: any) => v.id !== editVisit?.id && v.prescription)
+      .sort((a: any, b: any) => new Date(b.visitDate).getTime() - new Date(a.visitDate).getTime())[0];
+    if (!prev) { toast({ title: "No previous prescription found", variant: "destructive" }); return; }
+    const parsed = parsePrescriptionJson(prev.prescription);
+    setEditLines(parsed.lines);
+    setEditNotes(parsed.notes);
+    setEditAdvice(parsed.advice);
+    setEditInvestigations(parsed.investigations);
+    toast({ title: "Previous prescription loaded", description: `From visit ${prev.visitId}` });
+  };
+
   const handleEditBarcodeSearch = async (code: string) => {
     const trimmed = code.trim();
     if (!trimmed) return;
     try {
       const res = await apiRequest("GET", `/api/medicines/lookup?code=${encodeURIComponent(trimmed)}`);
       const med = await res.json();
-      if (med && med.name) {
+      if (med?.name) {
         setEditLines((prev) => [...prev, { medicineId: med.id, name: med.name, dosage: "", duration: "", frequency: "", instructions: "" }]);
         setEditBarcodeInput("");
         toast({ title: "Medicine added", description: med.name });
@@ -296,33 +330,56 @@ export default function PrescriptionsPage() {
     }
   };
 
+  const addMedicineFromSearch = (v: string) => {
+    setEditSearchValue("");
+    if (!v) return;
+    const [kind, idStr] = v.split(":");
+    const id = Number(idStr);
+    const base = { dosage: "", duration: "", frequency: "", instructions: "" as string };
+    if (kind === "svc") {
+      const s = (services as Service[]).find((sv) => sv.id === id);
+      if (s) setEditLines((prev) => [...prev, { ...base, type: "service", serviceId: id, name: s.name ?? "" }]);
+    } else if (kind === "inj") {
+      const inj = (injections as Injection[]).find((i) => i.id === id);
+      if (inj) setEditLines((prev) => [...prev, { ...base, type: "injection", injectionId: id, name: inj.name ?? "" }]);
+    } else if (kind === "med") {
+      const med = (medicines as Medicine[]).find((m) => m.id === id);
+      if (med) setEditLines((prev) => [...prev, { ...base, type: "medicine", medicineId: id, name: med.name ?? "" }]);
+    } else if (kind === "pkg") {
+      const pkg = (packagesList as PackageType[]).find((p) => p.id === id);
+      if (pkg) setEditLines((prev) => [...prev, { ...base, type: "package", packageId: id, name: pkg.name ?? "" }]);
+    }
+  };
+
   const handlePrescriptionBarcodeSearch = (v: string) => {
     if (!canView) return;
     const val = (v || "").trim();
     if (!val) return;
     const byVisit = visits.find((row: any) => row.visitId && billNoMatches(val, row.visitId));
-    if (byVisit) {
-      setSearchTerm(val);
-      setViewVisit(byVisit);
-      toast({ title: "Prescription found", description: byVisit.visitId });
-      return;
-    }
+    if (byVisit) { setSearchTerm(val); setViewVisit(byVisit); toast({ title: "Prescription found", description: byVisit.visitId }); return; }
     const pat = patients.find((p: Patient) => (p.patientId || "").toLowerCase() === val.toLowerCase());
     if (pat) {
       setSearchTerm(pat.name || val);
       const byPatient = visits.filter((row: any) => row.patientId === pat.id);
-      if (byPatient.length === 1) {
-        setViewVisit(byPatient[0]);
-        toast({ title: "Prescription found", description: byPatient[0].visitId });
-      } else if (byPatient.length > 1) {
-        toast({ title: "Multiple prescriptions", description: `${byPatient.length} for ${pat.name}. Refine search.` });
-      }
+      if (byPatient.length === 1) { setViewVisit(byPatient[0]); toast({ title: "Prescription found", description: byPatient[0].visitId }); }
+      else if (byPatient.length > 1) { toast({ title: "Multiple prescriptions", description: `${byPatient.length} for ${pat.name}. Refine search.` }); }
       return;
     }
     setSearchTerm(val);
   };
 
   useGlobalBarcodeScanner(handlePrescriptionBarcodeSearch);
+
+  const updateLine = (idx: number, field: keyof PrescriptionLine, value: string) => {
+    setEditLines((prev) => prev.map((l, i) => i === idx ? { ...l, [field]: value } : l));
+  };
+
+  const medSearchOptions = useMemo(() => [
+    ...(services as Service[]).filter((s) => s.isActive).map((s) => ({ value: `svc:${s.id}`, label: `Service · ${s.name}`, searchText: s.name })),
+    ...(medicines as Medicine[]).filter((m) => m.isActive).map((m) => ({ value: `med:${m.id}`, label: `Medicine · ${m.name}`, searchText: m.name })),
+    ...(injections as Injection[]).filter((i) => i.isActive).map((i) => ({ value: `inj:${i.id}`, label: `Injection · ${i.name}`, searchText: i.name })),
+    ...(packagesList as PackageType[]).filter((p) => p.isActive).map((p) => ({ value: `pkg:${p.id}`, label: `Package · ${p.name}`, searchText: p.name })),
+  ], [services, medicines, injections, packagesList]);
 
   const columns = [
     { header: "Visit ID", accessor: (row: any) => <span className="font-mono text-xs font-medium">{row.visitId}</span> },
@@ -331,12 +388,10 @@ export default function PrescriptionsPage() {
     {
       header: "Doctor",
       accessor: (row: any) => {
-        const name = row.doctorName || "-";
         const specs = getDoctorSpec(row.doctorName || "");
-        if (specs.length === 0) return <span className="text-muted-foreground">{name}</span>;
-        return (
+        return specs.length === 0 ? <span className="text-muted-foreground">{row.doctorName || "-"}</span> : (
           <div className="flex flex-col gap-0.5">
-            <span className="text-muted-foreground font-medium">{name}</span>
+            <span className="text-muted-foreground font-medium">{row.doctorName}</span>
             <span className="text-[11px] text-muted-foreground/80">{specs.join(", ")}</span>
           </div>
         );
@@ -348,42 +403,378 @@ export default function PrescriptionsPage() {
       accessor: (row: any) => (
         <div className="flex items-center gap-1">
           {canView && (
-          <Button variant="ghost" size="sm" className="gap-1.5" onClick={(e) => { e.stopPropagation(); setViewVisit(row); }} data-testid={`action-view-${row.id}`} title={t("common.view")}>
-            <Eye className="h-4 w-4 text-blue-500 dark:text-blue-400" /> {t("common.view")}
-          </Button>
+            <Button variant="ghost" size="sm" className="gap-1.5" onClick={(e) => { e.stopPropagation(); setViewVisit(row); }} data-testid={`action-view-${row.id}`}>
+              <Eye className="h-4 w-4 text-blue-500 dark:text-blue-400" /> {t("common.view")}
+            </Button>
           )}
           {(canView || canEdit || canDelete) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}><MoreVertical className="h-4 w-4" /></Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {canView && (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePrint(row); }} className="gap-2">
-                <Printer className="h-4 w-4" /> Print prescription
-              </DropdownMenuItem>
-              )}
-              {canEdit && (
-              <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openEdit(row); setViewVisit(null); }} className="gap-2">
-                <Pencil className="h-4 w-4" /> Edit prescription
-              </DropdownMenuItem>
-              )}
-              {canDelete && (
-              <DropdownMenuItem
-                onClick={(e) => { e.stopPropagation(); setDeleteConfirm({ open: true, ids: [row.id] }); }}
-                className="gap-2 text-red-600 dark:text-red-400"
-              >
-                <Trash2 className="h-4 w-4" /> Delete
-              </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={(e) => e.stopPropagation()}><MoreVertical className="h-4 w-4" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canView && (
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handlePrint(row); }} className="gap-2">
+                    <Printer className="h-4 w-4" /> Print prescription
+                  </DropdownMenuItem>
+                )}
+                {canEdit && (
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); openEdit(row); }} className="gap-2">
+                    <Pencil className="h-4 w-4" /> Edit prescription
+                  </DropdownMenuItem>
+                )}
+                {canDelete && (
+                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setDeleteConfirm({ open: true, ids: [row.id] }); }} className="gap-2 text-red-600 dark:text-red-400">
+                    <Trash2 className="h-4 w-4" /> Delete
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
         </div>
       ),
     },
   ];
 
+  // ════════════════════════════════════════════════
+  // WRITE MODE — inline prescription form
+  // ════════════════════════════════════════════════
+  if (editVisit) {
+    const patient = patients.find((p: Patient) => p.id === editVisit.patientId);
+    const visitDateStr = editVisit.visitDate ? new Date(editVisit.visitDate).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : dateToYMD(new Date());
+
+    return (
+      <div className="flex flex-col h-full">
+        {/* Write mode header */}
+        <div className="shrink-0 border-b bg-background px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3">
+            <Button variant="outline" size="sm" onClick={() => setEditVisit(null)} className="gap-1.5">
+              <ArrowLeft className="h-4 w-4" /> Back to list
+            </Button>
+            <div>
+              <p className="text-sm font-bold leading-tight">{editVisit.patientName || "Patient"} <span className="text-muted-foreground font-normal">· {editVisit.visitId}</span></p>
+              <p className="text-[11px] text-muted-foreground">Visit: {visitDateStr}</p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setEditVisit(null)}>Cancel</Button>
+            <Button size="sm" variant="secondary" onClick={() => handleEditSave()} disabled={updateVisitMutation.isPending} className="gap-1.5">
+              <Save className="h-4 w-4" /> Save
+            </Button>
+            <Button size="sm" onClick={() => handleEditSave(true)} disabled={updateVisitMutation.isPending} className="gap-1.5 bg-violet-600 hover:bg-violet-700">
+              <Printer className="h-4 w-4" /> Save &amp; Print
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-auto p-4 md:p-6 space-y-5">
+
+          {/* Patient flow */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { icon: UserCheck, label: "Patient arrives" },
+              { icon: ClipboardList, label: "Token issued" },
+              { icon: Stethoscope, label: "Doctor consultation" },
+              { icon: FileText, label: "Prescription written", active: true },
+              { icon: Printer, label: "Print / share" },
+              { icon: Pill, label: "Pharmacy dispenses" },
+            ].map(({ icon: Icon, label, active }, i, arr) => (
+              <div key={label} className="flex items-center gap-1.5">
+                <div className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 ${active ? "bg-violet-600 border-violet-600 text-white" : "border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 text-violet-700 dark:text-violet-300"}`}>
+                  <Icon className="h-3.5 w-3.5" />
+                  <span className="text-xs font-medium">{label}</span>
+                </div>
+                {i < arr.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0" />}
+              </div>
+            ))}
+          </div>
+
+          {/* Quick actions */}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={handleCopyPrevious}>
+              <Copy className="h-3.5 w-3.5 text-blue-500" /> Copy previous prescription
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => setEditLines([])}>
+              <History className="h-3.5 w-3.5 text-orange-500" /> Clear medicines
+            </Button>
+            <Button variant="outline" size="sm" className="gap-1.5 text-xs" onClick={() => handlePrint(editVisit)}>
+              <Printer className="h-3.5 w-3.5 text-violet-500" /> Preview print
+            </Button>
+          </div>
+
+          {/* ── Prescription form fields ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-3">Prescription form fields</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+
+              {/* Chief complaint */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#7c3aed" }}>
+                <Label className="text-xs font-semibold text-violet-700 dark:text-violet-400">Chief complaint</Label>
+                <p className="text-[10px] text-muted-foreground">Patient's main problem in their own words</p>
+                <Textarea
+                  value={editChiefComplaint}
+                  onChange={(e) => setEditChiefComplaint(e.target.value)}
+                  placeholder="e.g. Fever for 3 days, headache..."
+                  rows={2} className="resize-none text-sm"
+                />
+              </div>
+
+              {/* History */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#6366f1" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#6366f1" }}>History</Label>
+                <p className="text-[10px] text-muted-foreground">Duration, previous treatment, related history</p>
+                <Textarea
+                  value={editHistory}
+                  onChange={(e) => setEditHistory(e.target.value)}
+                  placeholder="e.g. Similar episode 2 months ago, on BP meds..."
+                  rows={2} className="resize-none text-sm"
+                />
+              </div>
+
+              {/* Examination findings */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#0ea5e9" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#0ea5e9" }}>Examination findings</Label>
+                <p className="text-[10px] text-muted-foreground">BP, temperature, pulse, weight, doctor's findings</p>
+                <Textarea
+                  value={editExamFindings}
+                  onChange={(e) => setEditExamFindings(e.target.value)}
+                  placeholder="e.g. BP 130/85, Temp 37.8°C, Pulse 88..."
+                  rows={2} className="resize-none text-sm"
+                />
+              </div>
+
+              {/* Diagnosis */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#10b981" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#10b981" }}>Diagnosis</Label>
+                <p className="text-[10px] text-muted-foreground">Disease name — ICD-10 code support optional</p>
+                <Textarea
+                  value={editDiagnosis}
+                  onChange={(e) => setEditDiagnosis(e.target.value)}
+                  placeholder="e.g. URTI, Gastritis, Hypertension..."
+                  rows={2} className="resize-none text-sm"
+                />
+              </div>
+
+              {/* Investigations */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#f59e0b" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#f59e0b" }}>Investigations</Label>
+                <p className="text-[10px] text-muted-foreground">Lab tests, X-ray, USG ordered from here</p>
+                <Textarea
+                  value={editInvestigations}
+                  onChange={(e) => setEditInvestigations(e.target.value)}
+                  placeholder="e.g. CBC, CXR, Blood sugar fasting..."
+                  rows={2} className="resize-none text-sm"
+                />
+              </div>
+
+              {/* Advice */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#ec4899" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#ec4899" }}>Advice</Label>
+                <p className="text-[10px] text-muted-foreground">Diet, rest, lifestyle instructions from doctor</p>
+                <Textarea
+                  value={editAdvice}
+                  onChange={(e) => setEditAdvice(e.target.value)}
+                  placeholder="e.g. Drink plenty of water, avoid cold food..."
+                  rows={2} className="resize-none text-sm"
+                />
+              </div>
+
+              {/* Follow-up date */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#8b5cf6" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#8b5cf6" }}>Follow-up date</Label>
+                <p className="text-[10px] text-muted-foreground">Next visit date — SMS reminder sent automatically</p>
+                <Input
+                  type="date"
+                  value={editFollowUpDate}
+                  onChange={(e) => setEditFollowUpDate(e.target.value)}
+                  className="text-sm"
+                />
+              </div>
+
+              {/* Doctor signature */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#14b8a6" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#14b8a6" }}>Doctor signature</Label>
+                <p className="text-[10px] text-muted-foreground">Digital signature appears on printed prescription</p>
+                <Select value={editDoctor} onValueChange={setEditDoctor}>
+                  <SelectTrigger className="text-sm">
+                    <SelectValue placeholder="Select doctor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {doctorsList.map((d) => (
+                      <SelectItem key={d.id} value={d.name || ""}>
+                        {d.specialization ? `${d.name} (${(d.specialization as string).trim()})` : d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Prescription date */}
+              <div className="rounded-xl border border-l-[3px] bg-card p-3.5 space-y-1.5" style={{ borderLeftColor: "#ef4444" }}>
+                <Label className="text-xs font-semibold" style={{ color: "#ef4444" }}>Prescription date</Label>
+                <p className="text-[10px] text-muted-foreground">Auto-filled — cannot be backdated</p>
+                <Input
+                  type="text"
+                  value={visitDateStr}
+                  readOnly
+                  className="text-sm bg-muted/30 cursor-not-allowed"
+                />
+              </div>
+
+            </div>
+          </div>
+
+          {/* ── Medicine entry table ── */}
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-3">Medicine entry table</p>
+
+            {/* Add medicine row — search / barcode */}
+            <div className="flex gap-2 mb-3 flex-wrap">
+              <div className="flex-1 min-w-[200px]">
+                <SearchableSelect
+                  value={editSearchValue}
+                  onValueChange={addMedicineFromSearch}
+                  placeholder="Search and add medicine / service / injection..."
+                  searchPlaceholder="Type name to search..."
+                  emptyText="No items found."
+                  className="w-full"
+                  options={medSearchOptions}
+                />
+              </div>
+              <SearchInputWithBarcode
+                placeholder="Scan barcode..."
+                value={editBarcodeInput}
+                onChange={(e) => setEditBarcodeInput(e.target.value)}
+                onSearch={handleEditBarcodeSearch}
+                className="w-40"
+              />
+              <Button type="button" variant="outline" size="sm" className="gap-1.5"
+                onClick={() => setEditLines((p) => [...p, { name: "", dosage: "", duration: "", frequency: "", instructions: "" }])}>
+                <Plus className="h-4 w-4" /> Add row
+              </Button>
+            </div>
+
+            {/* Medicine table */}
+            <Card>
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-violet-600 text-white">
+                      <th className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide w-8">#</th>
+                      <th className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide min-w-[180px]">Medicine name</th>
+                      <th className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide w-28">Dosage</th>
+                      <th className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide w-28">Frequency</th>
+                      <th className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide w-24">Duration</th>
+                      <th className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide">Instructions</th>
+                      <th className="px-3 py-2.5 w-10"></th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/40">
+                    {editLines.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-muted-foreground text-sm">
+                          No medicines added. Search above or scan a barcode to add.
+                        </td>
+                      </tr>
+                    ) : (
+                      editLines.map((line, idx) => (
+                        <tr key={idx} className="hover:bg-muted/20">
+                          <td className="px-3 py-2 text-xs text-muted-foreground font-mono">{idx + 1}</td>
+                          <td className="px-2 py-1.5">
+                            <Input
+                              value={line.name ?? ""}
+                              onChange={(e) => updateLine(idx, "name", e.target.value)}
+                              placeholder="Medicine name"
+                              className="h-8 text-sm border-0 bg-transparent focus-visible:bg-muted/30 focus-visible:ring-1 px-2"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <Input
+                              value={line.dosage || ""}
+                              onChange={(e) => updateLine(idx, "dosage", e.target.value)}
+                              placeholder="e.g. 1 tab"
+                              className="h-8 text-sm border-0 bg-transparent focus-visible:bg-muted/30 focus-visible:ring-1 px-2"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <Input
+                              value={line.frequency || ""}
+                              onChange={(e) => updateLine(idx, "frequency", e.target.value)}
+                              placeholder="e.g. 3× daily"
+                              className="h-8 text-sm border-0 bg-transparent focus-visible:bg-muted/30 focus-visible:ring-1 px-2"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <Input
+                              value={line.duration || ""}
+                              onChange={(e) => updateLine(idx, "duration", e.target.value)}
+                              placeholder="e.g. 5 days"
+                              className="h-8 text-sm border-0 bg-transparent focus-visible:bg-muted/30 focus-visible:ring-1 px-2"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <Input
+                              value={line.instructions || ""}
+                              onChange={(e) => updateLine(idx, "instructions", e.target.value)}
+                              placeholder="e.g. After meal"
+                              className="h-8 text-sm border-0 bg-transparent focus-visible:bg-muted/30 focus-visible:ring-1 px-2"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <Button type="button" variant="ghost" size="icon" className="h-7 w-7"
+                              onClick={() => setEditLines((p) => p.filter((_, i) => i !== idx))}>
+                              <X className="h-3.5 w-3.5 text-red-400" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                    {editLines.length > 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-2">
+                          <button type="button"
+                            className="flex items-center gap-1.5 text-xs text-violet-600 dark:text-violet-400 font-medium hover:opacity-70 transition-opacity"
+                            onClick={() => setEditLines((p) => [...p, { name: "", dosage: "", duration: "", frequency: "", instructions: "" }])}>
+                            <Plus className="h-3.5 w-3.5" /> Add medicine row
+                          </button>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Additional notes</Label>
+            <Textarea
+              value={editNotes}
+              onChange={(e) => setEditNotes(e.target.value)}
+              placeholder="Any extra notes for pharmacist or patient..."
+              rows={2} className="resize-none text-sm mt-2"
+            />
+          </div>
+
+          {/* Bottom save bar */}
+          <div className="flex justify-end gap-2 pt-2 pb-6">
+            <Button variant="outline" onClick={() => setEditVisit(null)}>Cancel</Button>
+            <Button variant="secondary" onClick={() => handleEditSave()} disabled={updateVisitMutation.isPending} className="gap-1.5">
+              <Save className="h-4 w-4" /> Save only
+            </Button>
+            <Button onClick={() => handleEditSave(true)} disabled={updateVisitMutation.isPending} className="gap-1.5 bg-violet-600 hover:bg-violet-700">
+              <Printer className="h-4 w-4" /> Save &amp; Print
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ════════════════════════════════════════════════
+  // LIST MODE — default view
+  // ════════════════════════════════════════════════
   return (
     <div className="flex flex-col h-full">
       <PageHeader
@@ -391,9 +782,9 @@ export default function PrescriptionsPage() {
         description="Digital prescription writing, medicine management, print & share"
         actions={
           canAdd ? (
-          <Button variant="default" onClick={() => setLocation("/opd")} className="bg-gradient-to-r from-violet-600 to-purple-600">
-            <Plus className="h-4 w-4 mr-1.5" /> New Prescription
-          </Button>
+            <Button variant="default" onClick={() => setLocation("/opd")} className="bg-gradient-to-r from-violet-600 to-purple-600">
+              <Plus className="h-4 w-4 mr-1.5" /> New Prescription (OPD)
+            </Button>
           ) : null
         }
       />
@@ -401,26 +792,26 @@ export default function PrescriptionsPage() {
       <div className="flex flex-col flex-1 min-h-0">
         <div className="flex-1 overflow-auto p-4 md:p-6 space-y-5">
 
-          {/* ── Purple Banner ── */}
+          {/* ── Banner ── */}
           <div className="relative overflow-hidden rounded-2xl p-5 text-white shadow-lg"
             style={{ background: "linear-gradient(135deg,#7c3aed 0%,#6d28d9 50%,#4c1d95 100%)" }}>
-            <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full" style={{ background: "rgba(255,255,255,0.07)" }} />
-            <div className="pointer-events-none absolute right-24 bottom-0 h-32 w-32 rounded-full" style={{ background: "rgba(255,255,255,0.04)" }} />
+            <div className="pointer-events-none absolute -right-10 -top-10 h-48 w-48 rounded-full opacity-10 bg-white" />
+            <div className="pointer-events-none absolute right-24 bottom-0 h-32 w-32 rounded-full opacity-5 bg-white" />
             <div className="flex items-center gap-4 mb-4">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20 shrink-0">
                 <FileText className="h-7 w-7 text-white" />
               </div>
               <div>
                 <h2 className="text-xl font-bold leading-tight">Prescription Module</h2>
-                <p className="text-white/70 text-sm mt-0.5">Digital prescription writing, medicine management, print &amp; share</p>
+                <p className="text-white/70 text-sm mt-0.5">Click any prescription below to open the full writing form</p>
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {[
                 { label: "Total (filtered)", value: stats?.total ?? visitsTotal },
-                { label: "By doctor",        value: Array.isArray(stats?.byDoctor) ? stats.byDoctor.length : 0 },
-                { label: "Medicines linked", value: visits.filter((v: any) => v.prescription && v.prescription !== "{}").length },
-                { label: "Printed today",    value: 0 },
+                { label: "Doctors", value: Array.isArray(stats?.byDoctor) ? stats.byDoctor.length : 0 },
+                { label: "With medicines", value: visits.filter((v: any) => { try { const p = JSON.parse(v.prescription || "{}"); return Array.isArray(p.lines) && p.lines.length > 0; } catch { return false; } }).length },
+                { label: "Today", value: visits.filter((v: any) => v.visitDate && new Date(v.visitDate).toDateString() === new Date().toDateString()).length },
               ].map(s => (
                 <div key={s.label} className="rounded-xl bg-white/10 p-2.5 text-center">
                   <p className="text-xl font-bold">{s.value}</p>
@@ -430,118 +821,45 @@ export default function PrescriptionsPage() {
             </div>
           </div>
 
-          {/* ── Patient Flow ── */}
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Patient flow</p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { icon: UserCheck,    label: "Patient arrives" },
-                { icon: ClipboardList,label: "Token issued" },
-                { icon: Stethoscope, label: "Doctor consultation" },
-                { icon: FileText,    label: "Prescription written" },
-                { icon: Printer,     label: "Print / share" },
-                { icon: Pill,        label: "Pharmacy dispenses" },
-              ].map(({ icon: Icon, label }, i, arr) => (
-                <div key={label} className="flex items-center gap-1.5">
-                  <div className="flex items-center gap-1.5 rounded-full border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 px-3 py-1.5">
-                    <Icon className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
-                    <span className="text-xs font-medium text-violet-700 dark:text-violet-300">{label}</span>
-                  </div>
-                  {i < arr.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0" />}
+          {/* ── Patient flow ── */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { icon: UserCheck, label: "Patient arrives" },
+              { icon: ClipboardList, label: "Token issued" },
+              { icon: Stethoscope, label: "Doctor consultation" },
+              { icon: FileText, label: "Prescription written" },
+              { icon: Printer, label: "Print / share" },
+              { icon: Pill, label: "Pharmacy dispenses" },
+            ].map(({ icon: Icon, label }, i, arr) => (
+              <div key={label} className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 rounded-full border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-950/30 px-3 py-1.5">
+                  <Icon className="h-3.5 w-3.5 text-violet-600 dark:text-violet-400" />
+                  <span className="text-xs font-medium text-violet-700 dark:text-violet-300">{label}</span>
                 </div>
-              ))}
-            </div>
+                {i < arr.length - 1 && <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/40 shrink-0" />}
+              </div>
+            ))}
           </div>
 
-          {/* ── Prescription form fields ── */}
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Prescription form fields</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {[
-                { title: "Chief complaint",    desc: "Patient's main problem in their own words",                color: "#7c3aed" },
-                { title: "History",            desc: "Duration, previous treatment, related history",            color: "#6366f1" },
-                { title: "Examination findings",desc: "BP, temperature, pulse, weight, doctor's findings",       color: "#0ea5e9" },
-                { title: "Diagnosis",          desc: "Disease name — ICD-10 code support optional",             color: "#10b981" },
-                { title: "Investigations",     desc: "Lab tests, X-ray, USG ordered from here",                 color: "#f59e0b" },
-                { title: "Advice",             desc: "Diet, rest, lifestyle instructions from doctor",           color: "#ec4899" },
-                { title: "Follow-up date",     desc: "Next visit date — auto SMS reminder sent",                 color: "#8b5cf6" },
-                { title: "Doctor signature",   desc: "Digital signature appears on printed prescription",        color: "#14b8a6" },
-                { title: "Prescription date",  desc: "Auto-filled — cannot be backdated",                       color: "#ef4444" },
-              ].map(({ title, desc, color }) => (
-                <div key={title} className="flex items-start gap-3 rounded-xl border border-border/60 bg-card p-3.5"
-                  style={{ borderLeftColor: color, borderLeftWidth: "3px" }}>
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg mt-0.5"
-                    style={{ background: `${color}15`, border: `1px solid ${color}30` }}>
-                    <FileText className="h-3.5 w-3.5" style={{ color }} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold leading-tight">{title}</p>
-                    <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">{desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* ── Medicine entry table (demo) ── */}
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Medicine entry table</p>
-            <Card>
-              <CardContent className="p-0 overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="bg-violet-600 text-white">
-                      {["Medicine name", "Dosage", "Frequency", "Duration", "Instructions"].map(h => (
-                        <th key={h} className="px-3 py-2.5 text-left font-semibold text-[11px] tracking-wide">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {[
-                      { name: "Paracetamol 500mg",  dosage: "1 tablet", freq: "3× daily", dur: "5 days",  inst: "After meal"  },
-                      { name: "Amoxicillin 500mg",  dosage: "1 capsule",freq: "2× daily", dur: "7 days",  inst: "With water"  },
-                    ].map((row, i) => (
-                      <tr key={i} className="border-b border-border/40 hover:bg-muted/20 transition-colors">
-                        <td className="px-3 py-2.5 font-medium text-violet-700 dark:text-violet-300">{row.name}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.dosage}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.freq}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.dur}</td>
-                        <td className="px-3 py-2.5 text-muted-foreground">{row.inst}</td>
-                      </tr>
-                    ))}
-                    <tr>
-                      <td colSpan={5} className="px-3 py-2">
-                        <button className="flex items-center gap-1.5 text-xs text-violet-600 dark:text-violet-400 font-medium hover:opacity-70 transition-opacity"
-                          onClick={() => canAdd && setLocation("/opd")}>
-                          <Plus className="h-3.5 w-3.5" /> Add medicine row
-                        </button>
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* ── All features ── */}
+          {/* ── Feature cards ── */}
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">All features</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {[
-                { icon: Scan,         title: "Medicine auto-suggest",          desc: "Type 2–3 letters — system shows matching medicine names from master list. Prevents spelling mistakes",   color: "#7c3aed" },
-                { icon: BookTemplate, title: "Prescription templates",          desc: "Doctor saves common prescriptions as templates. Next time, select template and done in seconds",         color: "#6366f1" },
-                { icon: Copy,         title: "Copy previous prescription",      desc: "Returning patient? Load last prescription and modify — no need to type everything again",                color: "#0ea5e9" },
-                { icon: Microscope,   title: "Order tests from prescription",   desc: "Doctor ticks Lab / X-Ray / USG — order goes directly to that department automatically",                color: "#10b981" },
-                { icon: History,      title: "Prescription version history",    desc: "Every edit saved — old versions viewable. Medico-legal requirement",                                    color: "#f59e0b" },
-                { icon: Printer,      title: "Print prescription (A5 / A4)",   desc: "Clinic logo, doctor name, BMDC number — professional format ready to print instantly",                  color: "#ec4899" },
-                { icon: FileText,     title: "PDF export",                      desc: "Download as PDF — send to patient by WhatsApp, email, or save to records",                              color: "#8b5cf6" },
-                { icon: BellRing,     title: "Follow-up date & SMS reminder",  desc: "Doctor sets next visit date — patient gets auto SMS reminder on that day",                              color: "#ef4444" },
-                { icon: Pill,         title: "Pharmacy auto-link",              desc: "Pharmacist scans patient ID — today's prescription loads automatically for dispensing",                  color: "#14b8a6" },
-                { icon: Eye,          title: "Patient visit history view",      desc: "Doctor sees all past prescriptions of this patient before writing new one",                             color: "#f97316" },
-                { icon: UserCheck,    title: "Doctor-only edit access",         desc: "Only the prescribing doctor can edit their own prescription. No unauthorized changes",                  color: "#0284c7" },
-                { icon: QrCode,       title: "QR code on prescription",         desc: "Patient scans QR to view digital prescription on their phone anytime",                                  color: "#22c55e" },
+                { icon: Scan,       title: "Medicine auto-suggest",        desc: "Search medicines, services, injections by name. Auto-fills from master list.",          color: "#7c3aed", action: null },
+                { icon: BookOpen,   title: "Prescription templates",       desc: "Common prescriptions saved as templates — select & fill in seconds.",                   color: "#6366f1", action: null },
+                { icon: Copy,       title: "Copy previous prescription",   desc: "Click Edit on any prescription to load & copy their last medicines instantly.",         color: "#0ea5e9", action: null },
+                { icon: Microscope, title: "Order tests from prescription",desc: "Add lab tests in the Investigations field — linked to Lab module.",                    color: "#10b981", action: null },
+                { icon: History,    title: "Version history",              desc: "Every save is recorded. Re-open any past prescription to see changes.",                color: "#f59e0b", action: null },
+                { icon: Printer,    title: "Print prescription (A5 / A4)",desc: "Clinic logo, doctor name, professional format — Save & Print to generate instantly.",  color: "#ec4899", action: null },
+                { icon: FileText,   title: "PDF export",                   desc: "Use Save & Print — browser print dialog lets you save as PDF for WhatsApp or records.", color: "#8b5cf6", action: null },
+                { icon: BellRing,   title: "Follow-up date & reminder",   desc: "Set follow-up date in the form — shown on printed prescription.",                      color: "#ef4444", action: null },
+                { icon: Pill,       title: "Pharmacy auto-link",           desc: "Scan patient ID to load today's prescription directly for dispensing.",                color: "#14b8a6", action: null },
+                { icon: Eye,        title: "Patient visit history",        desc: "All past prescriptions listed in the table — click any row to view or edit.",          color: "#f97316", action: null },
+                { icon: UserCheck,  title: "Doctor-only edit access",      desc: "Permissions controlled per user role — only authorised doctors can edit.",             color: "#0284c7", action: null },
+                { icon: QrCode,     title: "QR code on prescription",      desc: "Visit ID barcode printed on every prescription — scan to look up instantly.",         color: "#22c55e", action: null },
               ].map(({ icon: Icon, title, desc, color }) => (
-                <div key={title} className="flex items-start gap-3 rounded-xl border border-border/60 bg-card p-3.5"
+                <div key={title} className="flex items-start gap-3 rounded-xl border border-border/60 bg-card p-3.5 hover:shadow-sm transition-shadow"
                   style={{ borderLeftColor: color, borderLeftWidth: "3px" }}>
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl mt-0.5"
                     style={{ background: `${color}15`, border: `1px solid ${color}30` }}>
@@ -556,59 +874,8 @@ export default function PrescriptionsPage() {
             </div>
           </div>
 
-          {/* ── Printed prescription preview ── */}
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground mb-2.5">Printed prescription preview</p>
-            <Card className="max-w-xl border-2 border-border/60 shadow-sm">
-              <CardContent className="p-5 space-y-3">
-                {/* Clinic header */}
-                <div className="flex items-start justify-between border-b pb-3">
-                  <div>
-                    <p className="text-sm font-black text-violet-700 dark:text-violet-400">{settings?.clinicName || "MediCare Clinic & Hospital"}</p>
-                    <p className="text-[10px] text-muted-foreground">{settings?.address || "123 Medical Road, Dhaka — +880 1XXX-XXXXXX"}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs font-bold">Dr. A. Rahman MBBS</p>
-                    <p className="text-[10px] text-muted-foreground">BMDC Reg: 12345 — General Medicine</p>
-                  </div>
-                </div>
-                {/* Patient row */}
-                <div className="grid grid-cols-2 gap-1 text-xs">
-                  <span><span className="text-muted-foreground">Patient: </span><span className="font-semibold">Rahim Mia</span></span>
-                  <span><span className="text-muted-foreground">Age: </span>45 yrs / Male</span>
-                  <span><span className="text-muted-foreground">ID: </span>PT-2026-00048</span>
-                  <span><span className="text-muted-foreground">BP: </span>130/85</span>
-                  <span><span className="text-muted-foreground">Date: </span>{new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span>
-                  <span><span className="text-muted-foreground">Wt: </span>72 kg</span>
-                </div>
-                {/* Diagnosis */}
-                <p className="text-xs"><span className="text-muted-foreground">Diagnosis: </span><span className="font-semibold">Upper respiratory tract infection (URTI)</span></p>
-                {/* Rx */}
-                <div className="space-y-1.5 pl-1">
-                  <p className="text-[10px] font-bold text-muted-foreground">℞</p>
-                  {[
-                    "Paracetamol 500mg — 1 tab × 3 times daily × 5 days (after meal)",
-                    "Amoxicillin 500mg — 1 cap × 2 times daily × 7 days (with water)",
-                    "Cetirizine 10mg — 1 tab × 1 time daily × 5 days (at night)",
-                  ].map((rx, i) => (
-                    <p key={i} className="text-xs">{i + 1}. {rx}</p>
-                  ))}
-                </div>
-                {/* Footer */}
-                <div className="border-t pt-2 space-y-0.5 text-[10px] text-muted-foreground">
-                  <p>Advice: Drink plenty of water, rest, avoid cold food</p>
-                  <p>Investigations: CBC, CXR (if not improved in 3 days)</p>
-                  <div className="flex items-center justify-between pt-1">
-                    <p>Follow-up: 21 Jun 2026</p>
-                    <p className="font-medium text-foreground">Dr. A. Rahman ___________</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* ── Divider before live list ── */}
-          <div className="flex items-center gap-3 pt-1">
+          {/* ── Divider ── */}
+          <div className="flex items-center gap-3">
             <div className="flex-1 h-px bg-border" />
             <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Prescription records</span>
             <div className="flex-1 h-px bg-border" />
@@ -617,9 +884,7 @@ export default function PrescriptionsPage() {
           {/* ── Filters ── */}
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                <Filter className="h-4 w-4" /> Filters
-              </CardTitle>
+              <CardTitle className="text-sm font-semibold flex items-center gap-2"><Filter className="h-4 w-4" /> Filters</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap items-end gap-4">
               <div className="space-y-1">
@@ -633,9 +898,7 @@ export default function PrescriptionsPage() {
               <div className="space-y-1">
                 <Label className="text-xs">Doctor</Label>
                 <Select value={doctorFilter} onValueChange={setDoctorFilter}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue placeholder="All doctors" />
-                  </SelectTrigger>
+                  <SelectTrigger className="w-48"><SelectValue placeholder="All doctors" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All doctors</SelectItem>
                     {doctorsList.map((d) => (
@@ -651,23 +914,17 @@ export default function PrescriptionsPage() {
 
           {/* ── By-doctor breakdown ── */}
           {Array.isArray(stats?.byDoctor) && stats.byDoctor.length > 0 && (
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-semibold">By doctor</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  {stats.byDoctor.map((item: { doctorName: string; count: number }) => (
-                    <Badge key={item.doctorName} variant="secondary" className="text-xs">
-                      {item.doctorName}: {item.count}
-                    </Badge>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+            <div className="flex flex-wrap gap-2">
+              {stats.byDoctor.map((item: { doctorName: string; count: number }) => (
+                <Badge key={item.doctorName} variant="secondary" className="text-xs cursor-pointer hover:bg-violet-100 dark:hover:bg-violet-900"
+                  onClick={() => setDoctorFilter(item.doctorName)}>
+                  <Stethoscope className="h-3 w-3 mr-1" />{item.doctorName}: {item.count}
+                </Badge>
+              ))}
+            </div>
           )}
 
-          {/* ── Table ── */}
+          {/* ── Prescription table ── */}
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2 p-4 pb-2">
               <div className="flex items-center gap-2 flex-wrap">
@@ -678,7 +935,7 @@ export default function PrescriptionsPage() {
                   <Button variant="destructive" size="sm" className="h-8 gap-1"
                     onClick={() => setDeleteConfirm({ open: true, ids: Array.from(selectedVisitIds) })}
                     data-testid="button-delete-selected-prescriptions">
-                    <Trash2 className="h-3.5 w-3.5" /> Delete selected ({selectedVisitIds.size})
+                    <Trash2 className="h-3.5 w-3.5" /> Delete ({selectedVisitIds.size})
                   </Button>
                 )}
               </div>
@@ -704,16 +961,17 @@ export default function PrescriptionsPage() {
               )}
             </CardContent>
           </Card>
-
         </div>
+
         {visitsTotal > 0 && (
           <div className="shrink-0 bg-background px-4 py-3">
-            <TablePagination page={page} pageSize={pageSize} total={visitsTotal} onPageChange={setPage} onPageSizeChange={(v) => { setPageSize(v); setPage(1); }} fixedAtBottom />
+            <TablePagination page={page} pageSize={pageSize} total={visitsTotal} onPageChange={setPage}
+              onPageSizeChange={(v) => { setPageSize(v); setPage(1); }} fixedAtBottom />
           </div>
         )}
       </div>
 
-      {/* View prescription modal - layout matches billing view invoice */}
+      {/* ── View prescription dialog ── */}
       <Dialog open={!!viewVisit} onOpenChange={(open) => { if (!open) setViewVisit(null); }}>
         <DialogContent className="w-[calc(100%-2rem)] max-w-3xl max-h-[90vh] overflow-y-auto p-0">
           <DialogHeader className="sr-only">
@@ -721,270 +979,111 @@ export default function PrescriptionsPage() {
             <DialogDescription>{viewVisit && `${viewVisit.patientName || ""} · ${viewVisit.doctorName || ""}`}</DialogDescription>
           </DialogHeader>
           {viewVisit && (() => {
-            const { lines, notes } = parsePrescriptionJson(viewVisit.prescription);
+            const { lines, notes, chiefComplaint, history, examFindings, investigations, advice, followUpDate } = parsePrescriptionJson(viewVisit.prescription);
             const patient = patients.find((p) => p.id === viewVisit.patientId);
             const dateStr = viewVisit.visitDate ? new Date(viewVisit.visitDate).toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
+            const barcodeVal = (viewVisit.visitId || "").replace(/[^A-Za-z0-9\-]/g, "");
             return (
               <div>
-                <div className="bg-card border-b">
-                  <div className="px-6 pt-6 pb-4 text-center border-b">
-                    {settings?.logo && <img src={settings.logo} alt="Logo" className="h-12 object-contain mx-auto mb-2" />}
-                    <h2 className="text-xl font-black tracking-wider uppercase text-teal-600 dark:text-teal-400">{settings?.clinicName || "Clinic"}</h2>
-                    <div className="text-[11px] text-muted-foreground leading-relaxed mt-1.5">
-                      {settings?.address && <p>{settings.address}</p>}
-                      <p>{[settings?.phone, settings?.email].filter(Boolean).join(", ")}</p>
-                    </div>
+                <div className="bg-card border-b px-6 pt-6 pb-4 text-center">
+                  {settings?.logo && <img src={settings.logo} alt="Logo" className="h-12 object-contain mx-auto mb-2" />}
+                  <h2 className="text-xl font-black tracking-wider uppercase text-violet-600 dark:text-violet-400">{settings?.clinicName || "Clinic"}</h2>
+                  <div className="text-[11px] text-muted-foreground mt-1.5">
+                    {settings?.address && <p>{settings.address}</p>}
+                    <p>{[settings?.phone, settings?.email].filter(Boolean).join(", ")}</p>
                   </div>
                 </div>
-
-                <div className="px-6 py-5 space-y-5">
+                <div className="px-6 py-5 space-y-4">
                   <div className="flex items-start justify-between gap-6 flex-wrap">
-                    <div className="space-y-1.5">
-                      <p className="text-sm"><span className="text-teal-600 dark:text-teal-400 font-bold uppercase text-[11px] tracking-wide">Prescription No #:</span> <span className="font-bold font-mono text-sm">{viewVisit.visitId || "-"}</span></p>
-                      <p className="text-sm"><span className="text-teal-600 dark:text-teal-400 font-bold uppercase text-[11px] tracking-wide">Date:</span> <span className="font-semibold">{new Date(dateStr).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span></p>
-                      <p className="text-sm text-muted-foreground">Prescribed by: <span className="font-semibold text-foreground">{viewVisit.doctorName || "-"}</span></p>
-                      {getDoctorSpec(viewVisit.doctorName || "").length > 0 && (
-                        <p className="text-xs text-muted-foreground mt-0.5">{getDoctorSpec(viewVisit.doctorName || "").join(", ")}</p>
-                      )}
+                    <div className="space-y-1">
+                      <p className="text-sm"><span className="text-violet-600 dark:text-violet-400 font-bold text-[11px] uppercase tracking-wide">Visit #:</span> <span className="font-bold font-mono">{viewVisit.visitId || "-"}</span></p>
+                      <p className="text-sm"><span className="text-violet-600 dark:text-violet-400 font-bold text-[11px] uppercase tracking-wide">Date:</span> <span className="font-semibold">{new Date(dateStr).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</span></p>
+                      <p className="text-sm text-muted-foreground">Dr: <span className="font-semibold text-foreground">{viewVisit.doctorName || "-"}</span></p>
                     </div>
-                    {prescriptionBarcodeValue && (
+                    {barcodeVal && (
                       <div className="text-right shrink-0">
-                        <p className="text-teal-600 dark:text-teal-400 font-bold text-[10px] uppercase tracking-wider mb-0.5">Prescription code:</p>
-                        <div style={{ fontFamily: "'Libre Barcode 128', monospace", fontSize: 42, letterSpacing: 2, lineHeight: 1, color: "var(--foreground)" }}>
-                          {prescriptionBarcodeValue}
-                        </div>
-                        <p className="text-[10px] font-mono mt-0.5 text-muted-foreground">{prescriptionBarcodeValue}</p>
+                        <div style={{ fontFamily: "'Libre Barcode 128', monospace", fontSize: 40, letterSpacing: 2, lineHeight: 1 }}>{barcodeVal}</div>
+                        <p className="text-[10px] font-mono mt-0.5 text-muted-foreground">{barcodeVal}</p>
                       </div>
                     )}
                   </div>
-
                   <div className="flex items-start justify-between gap-8 flex-wrap">
                     <div>
-                      <p className="text-base font-extrabold text-teal-600 dark:text-teal-400 mb-1.5">Patient :</p>
+                      <p className="text-xs font-bold text-violet-600 dark:text-violet-400 mb-1">PATIENT</p>
                       <p className="font-bold text-sm">{viewVisit.patientName || patient?.name || "-"}</p>
-                      {patient?.patientId && <p className="text-muted-foreground text-xs mt-0.5">ID : {patient.patientId}</p>}
-                      {patient?.gender && <p className="text-muted-foreground text-xs mt-0.5">Gender: {patient.gender}{patient?.age != null ? `, Age: ${patient.age}` : ""}</p>}
-                      {patient?.phone && <p className="text-muted-foreground text-xs mt-0.5">Phone: {patient.phone}</p>}
+                      {patient?.patientId && <p className="text-xs text-muted-foreground">ID: {patient.patientId}</p>}
+                      {patient?.gender && <p className="text-xs text-muted-foreground">{patient.gender}{patient?.age != null ? `, Age ${patient.age}` : ""}</p>}
                     </div>
                     <div className="text-right">
-                      <p className="text-base font-extrabold text-teal-600 dark:text-teal-400 mb-1.5">Doctor :</p>
+                      <p className="text-xs font-bold text-violet-600 dark:text-violet-400 mb-1">DOCTOR</p>
                       <p className="font-bold text-sm">{viewVisit.doctorName || "-"}</p>
                       {getDoctorSpec(viewVisit.doctorName || "").length > 0 && (
-                        <p className="text-xs text-muted-foreground mt-0.5">{getDoctorSpec(viewVisit.doctorName || "").join(", ")}</p>
+                        <p className="text-xs text-muted-foreground">{getDoctorSpec(viewVisit.doctorName || "").join(", ")}</p>
                       )}
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div>
-                      <p className="text-teal-600 dark:text-teal-400 font-bold uppercase text-[11px] tracking-wide mb-1">Symptoms</p>
-                      <p className="text-sm">{viewVisit.symptoms || "-"}</p>
-                    </div>
-                    <div>
-                      <p className="text-teal-600 dark:text-teal-400 font-bold uppercase text-[11px] tracking-wide mb-1">Diagnosis</p>
-                      <p className="text-sm">{viewVisit.diagnosis || "-"}</p>
-                    </div>
+                  {/* Clinical details */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                    {(chiefComplaint || viewVisit.symptoms) && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">Chief Complaint</p><p>{chiefComplaint || viewVisit.symptoms}</p></div>}
+                    {history && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">History</p><p>{history}</p></div>}
+                    {examFindings && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">Examination</p><p>{examFindings}</p></div>}
+                    {(viewVisit.diagnosis) && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">Diagnosis</p><p className="font-semibold">{viewVisit.diagnosis}</p></div>}
+                    {investigations && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">Investigations</p><p>{investigations}</p></div>}
+                    {advice && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">Advice</p><p>{advice}</p></div>}
+                    {followUpDate && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-0.5">Follow-up</p><p>{followUpDate}</p></div>}
                   </div>
 
-                  <div className="rounded-md overflow-hidden border">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="bg-teal-600 dark:bg-teal-700 text-white">
-                          <th className="text-center py-3 px-3 text-[10px] uppercase tracking-widest font-bold w-14">Item</th>
-                          <th className="text-left py-3 px-3 text-[10px] uppercase tracking-widest font-bold">Description</th>
-                          <th className="text-left py-3 px-3 text-[10px] uppercase tracking-widest font-bold w-24">Dosage</th>
-                          <th className="text-left py-3 px-3 text-[10px] uppercase tracking-widest font-bold w-20">Duration</th>
-                          <th className="text-left py-3 px-3 text-[10px] uppercase tracking-widest font-bold w-24">Frequency</th>
-                          <th className="text-left py-3 px-3 text-[10px] uppercase tracking-widest font-bold">Instructions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {lines.length === 0 ? (
-                          <tr><td colSpan={6} className="py-8 text-center text-muted-foreground text-sm">No prescription lines</td></tr>
-                        ) : (
-                          lines.map((line, i) => (
+                  {/* Medicine table */}
+                  {lines.length > 0 && (
+                    <div className="rounded-md overflow-hidden border">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="bg-violet-600 dark:bg-violet-700 text-white">
+                            <th className="text-center py-2 px-3 text-[10px] uppercase tracking-widest font-bold w-10">#</th>
+                            <th className="text-left py-2 px-3 text-[10px] uppercase tracking-widest font-bold">Medicine</th>
+                            <th className="text-left py-2 px-3 text-[10px] uppercase tracking-widest font-bold w-20">Dosage</th>
+                            <th className="text-left py-2 px-3 text-[10px] uppercase tracking-widest font-bold w-24">Frequency</th>
+                            <th className="text-left py-2 px-3 text-[10px] uppercase tracking-widest font-bold w-20">Duration</th>
+                            <th className="text-left py-2 px-3 text-[10px] uppercase tracking-widest font-bold">Instructions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {lines.map((line, i) => (
                             <tr key={i} className="border-b border-border/40 last:border-b-0">
-                              <td className="py-3 px-3 text-center font-bold tabular-nums text-xs">{String(i + 1).padStart(2, "0")}</td>
-                              <td className="py-3 px-3 text-sm font-medium">{line.name || "-"}</td>
-                              <td className="py-3 px-3 text-sm text-muted-foreground">{line.dosage || "-"}</td>
-                              <td className="py-3 px-3 text-sm text-muted-foreground">{line.duration || "-"}</td>
-                              <td className="py-3 px-3 text-sm text-muted-foreground">{line.frequency || "-"}</td>
-                              <td className="py-3 px-3 text-sm text-muted-foreground">{line.instructions || "-"}</td>
+                              <td className="py-2 px-3 text-center font-bold tabular-nums text-xs">{i + 1}</td>
+                              <td className="py-2 px-3 font-medium">{line.name || "-"}</td>
+                              <td className="py-2 px-3 text-muted-foreground">{line.dosage || "-"}</td>
+                              <td className="py-2 px-3 text-muted-foreground">{line.frequency || "-"}</td>
+                              <td className="py-2 px-3 text-muted-foreground">{line.duration || "-"}</td>
+                              <td className="py-2 px-3 text-muted-foreground">{line.instructions || "-"}</td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {notes && (
-                    <div>
-                      <p className="text-teal-600 dark:text-teal-400 font-bold uppercase text-[11px] tracking-wide mb-1">Notes</p>
-                      <p className="text-sm">{notes}</p>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   )}
-
-                  <div className="text-center pt-6 pb-2 space-y-1.5 border-t">
-                    <p className="text-xs font-extrabold text-teal-600 dark:text-teal-400 uppercase tracking-wider leading-relaxed">Thank you for choosing {settings?.clinicName || "our clinic"}!</p>
-                    {settings?.email && <p className="text-[10px] text-muted-foreground uppercase font-medium">For questions, contact {settings.email}</p>}
+                  {notes && <div><p className="text-[10px] font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wide mb-1">Notes</p><p className="text-sm">{notes}</p></div>}
+                  <div className="text-center pt-4 pb-2 border-t">
+                    <p className="text-xs font-bold text-violet-600 dark:text-violet-400 uppercase tracking-wider">Thank you for choosing {settings?.clinicName || "our clinic"}!</p>
                   </div>
                 </div>
-
                 <div className="grid grid-cols-3 gap-2 px-6 pb-5">
-                  <Button variant="outline" onClick={() => setViewVisit(null)} data-testid="button-view-cancel">
-                    Cancel
-                  </Button>
+                  <Button variant="outline" onClick={() => setViewVisit(null)}>Close</Button>
                   {canEdit && (
-                  <Button onClick={() => { openEdit(viewVisit); setViewVisit(null); }} className="bg-teal-600 hover:bg-teal-700" data-testid="button-view-edit">
-                    <Pencil className="h-4 w-4 mr-1.5" /> Edit
-                  </Button>
+                    <Button onClick={() => openEdit(viewVisit)} className="bg-violet-600 hover:bg-violet-700">
+                      <Pencil className="h-4 w-4 mr-1.5" /> Edit
+                    </Button>
                   )}
                   {canView && (
-                  <Button onClick={() => { handlePrint(viewVisit); setViewVisit(null); }} variant="secondary" data-testid="button-view-print">
-                    <Printer className="h-4 w-4 mr-1.5" /> Print
-                  </Button>
+                    <Button onClick={() => { handlePrint(viewVisit); setViewVisit(null); }} variant="secondary">
+                      <Printer className="h-4 w-4 mr-1.5" /> Print
+                    </Button>
                   )}
                 </div>
               </div>
             );
           })()}
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit prescription dialog */}
-      <Dialog open={!!editVisit} onOpenChange={(open) => { if (!open) setEditVisit(null); }}>
-        <DialogContent className="w-[calc(100%-2rem)] max-w-3xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Pencil className="h-5 w-5 text-teal-500" /> Edit prescription
-            </DialogTitle>
-            <DialogDescription>
-              {editVisit && `${editVisit.patientName || ""} — ${editVisit.visitId}`}
-            </DialogDescription>
-          </DialogHeader>
-          {editVisit && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <Label>Doctor</Label>
-                  <Select value={editDoctor} onValueChange={setEditDoctor}>
-                    <SelectTrigger><SelectValue placeholder="Select doctor" /></SelectTrigger>
-                    <SelectContent>
-                      {doctorsList.map((d) => (
-                        <SelectItem key={d.id} value={d.name || ""}>
-                          {d.specialization ? `${d.name} (${(d.specialization as string).trim()})` : d.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div>
-                <Label>Symptoms</Label>
-                <Textarea value={editSymptoms} onChange={(e) => setEditSymptoms(e.target.value)} rows={2} className="resize-none" />
-              </div>
-              <div>
-                <Label>Diagnosis</Label>
-                <Textarea value={editDiagnosis} onChange={(e) => setEditDiagnosis(e.target.value)} rows={2} className="resize-none" />
-              </div>
-              <div>
-                <Label className="flex items-center gap-2">Prescription — scan barcode or search items</Label>
-                <div className="flex flex-col gap-2 mb-2">
-                  <div className="flex gap-2">
-                    <SearchInputWithBarcode
-                      placeholder="Scan or enter medicine code..."
-                      value={editBarcodeInput}
-                      onChange={(e) => setEditBarcodeInput(e.target.value)}
-                      onSearch={handleEditBarcodeSearch}
-                      className="flex-1"
-                    />
-                    <Button type="button" variant="outline" size="sm" onClick={() => setEditLines((p) => [...p, { name: "", dosage: "", duration: "", frequency: "", instructions: "" }])}>
-                      <Plus className="h-4 w-4 mr-1" /> Add line
-                    </Button>
-                  </div>
-                  <SearchableSelect
-                    value={editSearchValue}
-                    onValueChange={(v) => {
-                      setEditSearchValue("");
-                      if (!v) return;
-                      const [kind, idStr] = v.split(":");
-                      const id = Number(idStr);
-                      const base = { dosage: "", duration: "", frequency: "", instructions: "" as string };
-                      if (kind === "svc") {
-                        const s = (services as Service[]).find((sv) => sv.id === id);
-                        if (s) setEditLines((prev) => [...prev, { ...base, type: "service", serviceId: id, name: s.name ?? "" }]);
-                      } else if (kind === "inj") {
-                        const inj = (injections as Injection[]).find((i) => i.id === id);
-                        if (inj) setEditLines((prev) => [...prev, { ...base, type: "injection", injectionId: id, name: inj.name ?? "" }]);
-                      } else if (kind === "med") {
-                        const med = (medicines as Medicine[]).find((m) => m.id === id);
-                        if (med) setEditLines((prev) => [...prev, { ...base, type: "medicine", medicineId: id, name: med.name ?? "" }]);
-                      } else if (kind === "pkg") {
-                        const pkg = (packagesList as PackageType[]).find((p) => p.id === id);
-                        if (pkg) setEditLines((prev) => [...prev, { ...base, type: "package", packageId: id, name: pkg.name ?? "" }]);
-                      }
-                    }}
-                    placeholder="Search services, medicines, injections, packages..."
-                    searchPlaceholder="Type name..."
-                    emptyText="No items found."
-                    className="w-full"
-                    options={[
-                      ...(services as Service[]).filter((s) => s.isActive).map((s) => ({
-                        value: `svc:${s.id}`,
-                        label: `Service · ${s.name}`,
-                        searchText: s.name,
-                      })),
-                      ...(medicines as Medicine[]).filter((m) => m.isActive).map((m) => ({
-                        value: `med:${m.id}`,
-                        label: `Medicine · ${m.name}`,
-                        searchText: m.name,
-                      })),
-                      ...(injections as Injection[]).filter((i) => i.isActive).map((i) => ({
-                        value: `inj:${i.id}`,
-                        label: `Injection · ${i.name}`,
-                        searchText: i.name,
-                      })),
-                      ...(packagesList as PackageType[]).filter((p) => p.isActive).map((p) => ({
-                        value: `pkg:${p.id}`,
-                        label: `Package · ${p.name}`,
-                        searchText: p.name,
-                      })),
-                    ]}
-                  />
-                </div>
-                <div className="border rounded-md divide-y max-h-48 overflow-y-auto">
-                  {editLines.map((line, idx) => (
-                    <div key={idx} className="p-2 grid grid-cols-12 gap-1 items-center text-sm">
-                      <input placeholder="Item / Service / Medicine" value={line.name ?? ""} onChange={(e) => setEditLines((p) => p.map((l, i) => i === idx ? { ...l, name: e.target.value } : l))} className="col-span-3 border rounded px-2 py-1" />
-                      <input placeholder="Dosage" value={line.dosage || ""} onChange={(e) => setEditLines((p) => p.map((l, i) => i === idx ? { ...l, dosage: e.target.value } : l))} className="col-span-2 border rounded px-2 py-1" />
-                      <input placeholder="Duration" value={line.duration || ""} onChange={(e) => setEditLines((p) => p.map((l, i) => i === idx ? { ...l, duration: e.target.value } : l))} className="col-span-2 border rounded px-2 py-1" />
-                      <input placeholder="Frequency" value={line.frequency || ""} onChange={(e) => setEditLines((p) => p.map((l, i) => i === idx ? { ...l, frequency: e.target.value } : l))} className="col-span-2 border rounded px-2 py-1" />
-                      <input placeholder="Instructions" value={line.instructions || ""} onChange={(e) => setEditLines((p) => p.map((l, i) => i === idx ? { ...l, instructions: e.target.value } : l))} className="col-span-2 border rounded px-2 py-1" />
-                      <Button type="button" variant="ghost" size="icon" className="col-span-1 h-8 w-8" onClick={() => setEditLines((p) => p.filter((_, i) => i !== idx))}>
-                        <X className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                    </div>
-                  ))}
-                  {editLines.length === 0 && (
-                    <div className="p-4 text-center text-muted-foreground text-sm">No medicines. Scan barcode or add line.</div>
-                  )}
-                </div>
-              </div>
-              <div>
-                <Label>Notes</Label>
-                <Textarea value={editNotes} onChange={(e) => setEditNotes(e.target.value)} rows={2} className="resize-none" />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button variant="outline" onClick={() => setEditVisit(null)}>Cancel</Button>
-                <Button onClick={() => handleEditSave(true)} disabled={updateVisitMutation.isPending} className="bg-teal-600 hover:bg-teal-700">
-                  <Printer className="h-4 w-4 mr-1" /> Save &amp; print
-                </Button>
-                <Button onClick={() => handleEditSave()} disabled={updateVisitMutation.isPending} variant="secondary">
-                  Save only
-                </Button>
-              </div>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
 
@@ -994,13 +1093,11 @@ export default function PrescriptionsPage() {
         title="Delete prescriptions"
         description={deleteConfirm.ids.length === 1
           ? "Are you sure you want to delete this prescription? This cannot be undone."
-          : `Are you sure you want to delete ${deleteConfirm.ids.length} prescriptions? This cannot be undone.`}
+          : `Delete ${deleteConfirm.ids.length} prescriptions? This cannot be undone.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="destructive"
-        onConfirm={() => {
-          if (deleteConfirm.ids.length > 0) bulkDeleteVisitsMutation.mutate(deleteConfirm.ids);
-        }}
+        onConfirm={() => { if (deleteConfirm.ids.length > 0) bulkDeleteVisitsMutation.mutate(deleteConfirm.ids); }}
       />
     </div>
   );
