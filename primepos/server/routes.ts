@@ -5303,6 +5303,88 @@ export async function registerRoutes(
     }
   });
 
+  /* ═══════════════════════════════════════════════════════
+     OPERATION THEATRE
+  ═══════════════════════════════════════════════════════ */
+  app.get("/api/ot/next-id", requireAuth, async (_req, res) => {
+    try { res.json({ bookingId: await storage.getNextOtBookingId() }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/bookings", requireAuth, async (req, res) => {
+    try {
+      const rows = await storage.getOtBookings({
+        search: (req.query.search as string) || undefined,
+        status: (req.query.status as string) || undefined,
+        fromDate: (req.query.fromDate as string) || undefined,
+        toDate: (req.query.toDate as string) || undefined,
+      });
+      res.json(rows);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/bookings/:id", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.getOtBookingById(Number(req.params.id));
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.post("/api/ot/bookings", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.createOtBooking(req.body);
+      res.status(201).json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.put("/api/ot/bookings/:id", requireAuth, async (req, res) => {
+    try {
+      const row = await storage.updateOtBooking(Number(req.params.id), req.body);
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.delete("/api/ot/bookings/:id", requireAuth, async (req, res) => {
+    try {
+      await storage.deleteOtBooking(Number(req.params.id));
+      res.json({ success: true });
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/bookings/:id/consumables", requireAuth, async (req, res) => {
+    try { res.json(await storage.getOtConsumables(Number(req.params.id))); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.post("/api/ot/consumables", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createOtConsumable(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.delete("/api/ot/consumables/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteOtConsumable(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.get("/api/ot/incidents", requireAuth, async (req, res) => {
+    try {
+      const bookingId = req.query.bookingId ? Number(req.query.bookingId) : undefined;
+      res.json(await storage.getOtIncidents(bookingId));
+    } catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.post("/api/ot/incidents", requireAuth, async (req, res) => {
+    try { res.status(201).json(await storage.createOtIncident(req.body)); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
+  app.delete("/api/ot/incidents/:id", requireAuth, async (req, res) => {
+    try { await storage.deleteOtIncident(Number(req.params.id)); res.json({ success: true }); }
+    catch (err: any) { res.status(500).json({ message: err.message }); }
+  });
+
   // Unmatched /api routes -> 404 JSON (avoid SPA fallback)
   app.use("/api", (req, res) => {
     console.warn(`[api] 404 unmatched: method=${req.method} path=${req.path} url=${req.url} originalUrl=${req.originalUrl}`);

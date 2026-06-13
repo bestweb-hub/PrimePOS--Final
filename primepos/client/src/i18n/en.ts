@@ -106,6 +106,7 @@ export const en = {
     medicines: "Medicines",
     medicinePurchases: "Medicine Purchases",
     doctorManagement: "Doctor Management",
+    operationTheatre: "Operation Theatre",
     expenses: "Expenses",
     bankTransactions: "Bank Transactions",
     dueManagement: "Due Management",

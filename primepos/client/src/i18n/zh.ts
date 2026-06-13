@@ -73,6 +73,7 @@ export const zh = {
     medicines: "药品管理",
     medicinePurchases: "药品采购记录",
     doctorManagement: "医生管理",
+    operationTheatre: "手术室",
     expenses: "费用管理",
     bankTransactions: "银行交易",
     dueManagement: "欠款管理",

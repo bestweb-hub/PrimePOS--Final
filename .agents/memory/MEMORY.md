@@ -1,0 +1,1 @@
+- [PrimePOS app setup](primepos-setup.md) — standalone Node/React app in /primepos/, not a pnpm workspace package; has its own git repo

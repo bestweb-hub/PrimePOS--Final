@@ -126,6 +126,7 @@ export const NAV_TO_MODULE: Record<string, PermissionModuleKey> = {
   // HRM page uses dashboard permissions so all logged-in users can see it
   "/hrm": "dashboard",
   "/patient-monitor": "opd",
+  "/operation-theatre": "opd",
   "/staff": "user_role",
   "/authentication": "authentication",
   "/integrations": "integrations",

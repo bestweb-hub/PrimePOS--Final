@@ -38,6 +38,9 @@ import {
   patientMonitorDevices, patientMonitorReadings,
   type InsertPatientMonitorDevice, type PatientMonitorDevice,
   type InsertPatientMonitorReading, type PatientMonitorReading,
+  otBookings, type InsertOtBooking, type OtBooking,
+  otConsumables, type InsertOtConsumable, type OtConsumable,
+  otIncidents, type InsertOtIncident, type OtIncident,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -262,6 +265,20 @@ export interface IStorage {
   getActivityLogs(limit?: number): Promise<ActivityLog[]>;
   createActivityLog(log: InsertActivityLog): Promise<ActivityLog>;
   clearActivityLogs(): Promise<void>;
+
+  /* OT */
+  getOtBookings(params?: { search?: string; status?: string; fromDate?: string; toDate?: string }): Promise<OtBooking[]>;
+  getOtBookingById(id: number): Promise<OtBooking | undefined>;
+  createOtBooking(data: InsertOtBooking): Promise<OtBooking>;
+  updateOtBooking(id: number, data: Partial<InsertOtBooking>): Promise<OtBooking | undefined>;
+  deleteOtBooking(id: number): Promise<void>;
+  getOtConsumables(bookingId: number): Promise<OtConsumable[]>;
+  createOtConsumable(data: InsertOtConsumable): Promise<OtConsumable>;
+  deleteOtConsumable(id: number): Promise<void>;
+  getOtIncidents(bookingId?: number): Promise<OtIncident[]>;
+  createOtIncident(data: InsertOtIncident): Promise<OtIncident>;
+  deleteOtIncident(id: number): Promise<void>;
+  getNextOtBookingId(): Promise<string>;
 
   getDashboardStats(): Promise<any>;
   getDashboardFinancialBreakdown(): Promise<any>;
@@ -2583,6 +2600,82 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return results;
+  }
+  /* ── OT Implementation ────────────────────────────── */
+  async getNextOtBookingId(): Promise<string> {
+    const [last] = await db.select({ id: otBookings.bookingId }).from(otBookings)
+      .orderBy(desc(otBookings.id)).limit(1);
+    if (!last) return "OT-001";
+    const num = parseInt(last.id.replace(/\D/g, ""), 10) || 0;
+    return `OT-${String(num + 1).padStart(3, "0")}`;
+  }
+
+  async getOtBookings(params: { search?: string; status?: string; fromDate?: string; toDate?: string } = {}): Promise<OtBooking[]> {
+    let query = db.select().from(otBookings) as any;
+    const conditions: any[] = [];
+    if (params.status && params.status !== "all") conditions.push(eq(otBookings.status, params.status));
+    if (params.fromDate) conditions.push(gte(otBookings.scheduledDate, params.fromDate));
+    if (params.toDate) conditions.push(lte(otBookings.scheduledDate, params.toDate));
+    if (conditions.length) query = query.where(and(...conditions));
+    const rows: OtBooking[] = await query.orderBy(desc(otBookings.createdAt));
+    if (params.search) {
+      const s = params.search.toLowerCase();
+      return rows.filter((r: OtBooking) =>
+        r.patientName.toLowerCase().includes(s) ||
+        r.procedureName.toLowerCase().includes(s) ||
+        r.bookingId.toLowerCase().includes(s) ||
+        (r.surgeonName || "").toLowerCase().includes(s)
+      );
+    }
+    return rows;
+  }
+
+  async getOtBookingById(id: number): Promise<OtBooking | undefined> {
+    const [row] = await db.select().from(otBookings).where(eq(otBookings.id, id));
+    return row;
+  }
+
+  async createOtBooking(data: InsertOtBooking): Promise<OtBooking> {
+    const [row] = await db.insert(otBookings).values(data).returning();
+    return row;
+  }
+
+  async updateOtBooking(id: number, data: Partial<InsertOtBooking>): Promise<OtBooking | undefined> {
+    const [row] = await db.update(otBookings).set(data).where(eq(otBookings.id, id)).returning();
+    return row;
+  }
+
+  async deleteOtBooking(id: number): Promise<void> {
+    await db.delete(otConsumables).where(eq(otConsumables.bookingId, id));
+    await db.delete(otIncidents).where(eq(otIncidents.bookingId, id));
+    await db.delete(otBookings).where(eq(otBookings.id, id));
+  }
+
+  async getOtConsumables(bookingId: number): Promise<OtConsumable[]> {
+    return db.select().from(otConsumables).where(eq(otConsumables.bookingId, bookingId)).orderBy(desc(otConsumables.createdAt));
+  }
+
+  async createOtConsumable(data: InsertOtConsumable): Promise<OtConsumable> {
+    const [row] = await db.insert(otConsumables).values(data).returning();
+    return row;
+  }
+
+  async deleteOtConsumable(id: number): Promise<void> {
+    await db.delete(otConsumables).where(eq(otConsumables.id, id));
+  }
+
+  async getOtIncidents(bookingId?: number): Promise<OtIncident[]> {
+    if (bookingId) return db.select().from(otIncidents).where(eq(otIncidents.bookingId, bookingId)).orderBy(desc(otIncidents.createdAt));
+    return db.select().from(otIncidents).orderBy(desc(otIncidents.createdAt));
+  }
+
+  async createOtIncident(data: InsertOtIncident): Promise<OtIncident> {
+    const [row] = await db.insert(otIncidents).values(data).returning();
+    return row;
+  }
+
+  async deleteOtIncident(id: number): Promise<void> {
+    await db.delete(otIncidents).where(eq(otIncidents.id, id));
   }
 }
 

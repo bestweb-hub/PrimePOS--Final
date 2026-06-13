@@ -73,6 +73,7 @@ export const km = {
     medicines: "ឱសថ",
     medicinePurchases: "កំណត់ត្រាទិញឱសថ",
     doctorManagement: "គ្រប់គ្រងវេជ្ជបណ្ឌិត",
+    operationTheatre: "បន្ទប់វះកាត់",
     expenses: "ចំណាយ",
     bankTransactions: "ប្រតិបត្តិការធនាគារ",
     dueManagement: "ការគ្រប់គ្រងបំណុល",

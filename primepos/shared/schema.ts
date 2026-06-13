@@ -702,6 +702,74 @@ export const insertPatientMonitorReadingSchema = createInsertSchema(patientMonit
 export type InsertPatientMonitorReading = z.infer<typeof insertPatientMonitorReadingSchema>;
 export type PatientMonitorReading = typeof patientMonitorReadings.$inferSelect;
 
+/* ── Operation Theatre ──────────────────────────────────── */
+export const otBookings = pgTable("ot_bookings", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  bookingId: text("booking_id").notNull().unique(),
+  patientId: integer("patient_id"),
+  patientName: text("patient_name").notNull(),
+  procedureName: text("procedure_name").notNull(),
+  otRoom: text("ot_room"),
+  scheduledDate: text("scheduled_date").notNull(),
+  scheduledTime: text("scheduled_time"),
+  surgeonName: text("surgeon_name"),
+  anesthetistName: text("anesthetist_name"),
+  anesthesiaType: text("anesthesia_type"),
+  otTeam: jsonb("ot_team"),
+  consentForm: boolean("consent_form").default(false),
+  anesthesiaNotes: text("anesthesia_notes"),
+  preOpVitals: jsonb("pre_op_vitals"),
+  startTime: text("start_time"),
+  endTime: text("end_time"),
+  durationMinutes: integer("duration_minutes"),
+  recoveryRoom: text("recovery_room"),
+  postOpNotes: text("post_op_notes"),
+  dischargeNotes: text("discharge_notes"),
+  roomCharge: numeric("room_charge", { precision: 10, scale: 2 }).default("0"),
+  surgeonFee: numeric("surgeon_fee", { precision: 10, scale: 2 }).default("0"),
+  anesthetistFee: numeric("anesthetist_fee", { precision: 10, scale: 2 }).default("0"),
+  consumablesCost: numeric("consumables_cost", { precision: 10, scale: 2 }).default("0"),
+  totalBillAmount: numeric("total_bill_amount", { precision: 10, scale: 2 }).default("0"),
+  status: text("status").notNull().default("scheduled"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertOtBookingSchema = createInsertSchema(otBookings).omit({ id: true, createdAt: true } as any);
+export type InsertOtBooking = z.infer<typeof insertOtBookingSchema>;
+export type OtBooking = typeof otBookings.$inferSelect;
+
+export const otConsumables = pgTable("ot_consumables", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  bookingId: integer("booking_id").references(() => otBookings.id),
+  itemName: text("item_name").notNull(),
+  category: text("category").default("general"),
+  quantity: integer("quantity").notNull().default(1),
+  unitCost: numeric("unit_cost", { precision: 10, scale: 2 }).default("0"),
+  totalCost: numeric("total_cost", { precision: 10, scale: 2 }).default("0"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertOtConsumableSchema = createInsertSchema(otConsumables).omit({ id: true, createdAt: true } as any);
+export type InsertOtConsumable = z.infer<typeof insertOtConsumableSchema>;
+export type OtConsumable = typeof otConsumables.$inferSelect;
+
+export const otIncidents = pgTable("ot_incidents", {
+  id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+  bookingId: integer("booking_id").references(() => otBookings.id),
+  incidentType: text("incident_type").default("complication"),
+  severity: text("severity").default("low"),
+  description: text("description").notNull(),
+  actionTaken: text("action_taken"),
+  reportedBy: text("reported_by"),
+  occurredAt: text("occurred_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const insertOtIncidentSchema = createInsertSchema(otIncidents).omit({ id: true, createdAt: true } as any);
+export type InsertOtIncident = z.infer<typeof insertOtIncidentSchema>;
+export type OtIncident = typeof otIncidents.$inferSelect;
+
 /**
  * Session table used by connect-pg-simple. Included in schema so drizzle-kit push
  * does not drop it during deployment. The app manages it via express-session.

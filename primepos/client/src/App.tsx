@@ -37,6 +37,7 @@ import HrmPage from "@/pages/hrm";
 import PatientMonitorPage from "@/pages/patient-monitor";
 import AuthenticationPage from "@/pages/authentication";
 import SignInPage from "@/pages/sign-in";
+import OperationTheatrePage from "@/pages/operation-theatre";
 import { canView, NAV_TO_MODULE } from "@shared/permissions";
 import { AuthProvider } from "@/contexts/auth-context";
 import { NotificationProvider } from "@/contexts/notification-context";
@@ -87,6 +88,7 @@ function Router({ currentUser }: { currentUser: any }) {
       <Route path="/salary" component={SalaryPage} />
       <Route path="/hrm" component={HrmPage} />
       <Route path="/patient-monitor" component={PatientMonitorPage} />
+      <Route path="/operation-theatre" component={OperationTheatrePage} />
       <Route path="/authentication" component={AuthenticationPage} />
       <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
