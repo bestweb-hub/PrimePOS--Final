@@ -1,33 +1,30 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { CalendarDays, CalendarRange, ChevronDown, X } from "lucide-react";
+import { CalendarDays, CalendarRange, ChevronRight, X, Check } from "lucide-react";
 
-export type DatePeriod = "all" | "today" | "yesterday" | "this_week" | "last_week" | "this_month" | "last_month" | "month_year" | "custom";
+export type DatePeriod =
+  | "all" | "today" | "yesterday"
+  | "this_week" | "last_week"
+  | "this_month" | "last_month"
+  | "month_year" | "custom";
 
-const PERIOD_LABELS: Record<DatePeriod, string> = {
-  all:        "All Time",
-  today:      "Today",
-  yesterday:  "Yesterday",
-  this_week:  "This Week",
-  last_week:  "Last Week",
-  this_month: "This Month",
-  last_month: "Last Month",
-  month_year: "Month",
-  custom:     "Custom",
-};
-
-const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTH_NAMES = [
+  "January","February","March","April","May","June",
+  "July","August","September","October","November","December",
+];
 
 function generateMonthYearOptions(): { value: string; label: string }[] {
-  const options: { value: string; label: string }[] = [];
+  const out: { value: string; label: string }[] = [];
   const now = new Date();
   for (let i = 0; i < 24; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const val = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    options.push({ value: val, label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}` });
+    out.push({
+      value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      label: `${MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`,
+    });
   }
-  return options;
+  return out;
 }
 
 function fmt(d: Date): string {
@@ -38,7 +35,7 @@ export function getDateRange(
   period: DatePeriod,
   customFrom: string,
   customTo: string,
-  monthYear?: string
+  monthYear?: string,
 ): { from: string; to: string } | null {
   if (period === "all") return null;
   if (period === "month_year") {
@@ -82,7 +79,10 @@ export function getDateRange(
   return null;
 }
 
-export function isDateInRange(dateStr: string | null | undefined, range: { from: string; to: string } | null): boolean {
+export function isDateInRange(
+  dateStr: string | null | undefined,
+  range: { from: string; to: string } | null,
+): boolean {
   if (!range) return true;
   if (!dateStr) return false;
   const d = dateStr.slice(0, 10);
@@ -90,33 +90,52 @@ export function isDateInRange(dateStr: string | null | undefined, range: { from:
 }
 
 export function useDateFilter() {
-  const [datePeriod, setDatePeriod]       = useState<DatePeriod>("all");
+  const [datePeriod, setDatePeriod]         = useState<DatePeriod>("all");
   const [customFromDate, setCustomFromDate] = useState("");
-  const [customToDate, setCustomToDate]   = useState("");
+  const [customToDate, setCustomToDate]     = useState("");
   const now = new Date();
-  const [monthYear, setMonthYear] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+  const [monthYear, setMonthYear] = useState(
+    `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`,
+  );
   const dateRange = useMemo(
     () => getDateRange(datePeriod, customFromDate, customToDate, monthYear),
-    [datePeriod, customFromDate, customToDate, monthYear]
+    [datePeriod, customFromDate, customToDate, monthYear],
   );
-  return { datePeriod, setDatePeriod, customFromDate, setCustomFromDate, customToDate, setCustomToDate, monthYear, setMonthYear, dateRange };
+  return {
+    datePeriod, setDatePeriod,
+    customFromDate, setCustomFromDate,
+    customToDate, setCustomToDate,
+    monthYear, setMonthYear,
+    dateRange,
+  };
 }
 
+/* ─── props ────────────────────────────────────── */
 interface DateFilterBarProps {
-  datePeriod:       DatePeriod;
-  setDatePeriod:    (p: DatePeriod) => void;
-  customFromDate:   string;
-  setCustomFromDate:(v: string) => void;
-  customToDate:     string;
-  setCustomToDate:  (v: string) => void;
-  monthYear?:       string;
-  setMonthYear?:    (v: string) => void;
-  dateRange:        { from: string; to: string } | null;
+  datePeriod:        DatePeriod;
+  setDatePeriod:     (p: DatePeriod) => void;
+  customFromDate:    string;
+  setCustomFromDate: (v: string) => void;
+  customToDate:      string;
+  setCustomToDate:   (v: string) => void;
+  monthYear?:        string;
+  setMonthYear?:     (v: string) => void;
+  dateRange:         { from: string; to: string } | null;
 }
 
-const PRIMARY: DatePeriod[] = ["all","today","yesterday","this_week","last_week","this_month","last_month"];
-const SECONDARY: DatePeriod[] = ["month_year","custom"];
+/* ─── pill config ───────────────────────────────── */
+type PillDef = { id: DatePeriod; label: string; short?: string };
+const QUICK: PillDef[] = [
+  { id: "all",        label: "All Time",   short: "All"   },
+  { id: "today",      label: "Today"                      },
+  { id: "yesterday",  label: "Yesterday",  short: "Yest." },
+  { id: "this_week",  label: "This Week",  short: "Week"  },
+  { id: "last_week",  label: "Last Week",  short: "LWeek" },
+  { id: "this_month", label: "This Month", short: "Month" },
+  { id: "last_month", label: "Last Month", short: "LMon." },
+];
 
+/* ─── component ─────────────────────────────────── */
 export function DateFilterBar({
   datePeriod, setDatePeriod,
   customFromDate, setCustomFromDate,
@@ -125,115 +144,124 @@ export function DateFilterBar({
   dateRange,
 }: DateFilterBarProps) {
   const monthYearOptions = useMemo(() => generateMonthYearOptions(), []);
-  const [indicatorStyle, setIndicatorStyle] = useState<React.CSSProperties>({});
-  const pillsRef = useRef<HTMLDivElement>(null);
-  const btnRefs  = useRef<Record<string, HTMLButtonElement | null>>({});
 
   /* sliding indicator */
+  const trackRef = useRef<HTMLDivElement>(null);
+  const btnRefs  = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [ind, setInd] = useState<{ left: number; width: number } | null>(null);
+
+  const isQuick = QUICK.some(p => p.id === datePeriod);
+
   useEffect(() => {
+    if (!isQuick) { setInd(null); return; }
     const btn = btnRefs.current[datePeriod];
-    const container = pillsRef.current;
-    if (!btn || !container) return;
+    const track = trackRef.current;
+    if (!btn || !track) return;
     const br = btn.getBoundingClientRect();
-    const cr = container.getBoundingClientRect();
-    setIndicatorStyle({ left: br.left - cr.left, width: br.width });
-  }, [datePeriod]);
+    const tr = track.getBoundingClientRect();
+    setInd({ left: br.left - tr.left, width: br.width });
+  }, [datePeriod, isQuick]);
 
-  const isSpecial = SECONDARY.includes(datePeriod);
-
-  const rangeLabel = (() => {
-    if (!dateRange) return null;
-    if (dateRange.from === dateRange.to) return dateRange.from;
-    return `${dateRange.from} → ${dateRange.to}`;
-  })();
+  const rangeLabel = dateRange
+    ? dateRange.from === dateRange.to
+      ? dateRange.from
+      : `${dateRange.from} → ${dateRange.to}`
+    : null;
 
   return (
-    <div className="flex flex-col gap-2">
-      {/* ── Pill bar ─────────────────────────────────── */}
-      <div className="flex items-center gap-2 flex-wrap">
+    <div
+      className="rounded-2xl border border-border/50 bg-card shadow-sm overflow-hidden"
+    >
+      {/* ── top bar ─────────────────────────────── */}
+      <div className="flex items-center gap-2 px-4 py-3 flex-wrap">
 
-        {/* Calendar icon */}
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10">
+        {/* icon */}
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+          style={{ background: "linear-gradient(135deg,#6366f122,#8b5cf633)" }}>
           <CalendarDays className="h-4 w-4 text-indigo-500" />
         </div>
 
-        {/* Primary pills */}
+        {/* quick-select pill track */}
         <div
-          ref={pillsRef}
-          className="relative flex items-center gap-0 rounded-xl border border-border/60 bg-muted/50 p-1"
+          ref={trackRef}
+          className="relative flex items-center rounded-xl bg-muted/60 p-1 gap-0 flex-shrink-0"
         >
-          {/* Sliding active indicator */}
-          <div
-            className="absolute top-1 bottom-1 rounded-lg shadow-sm transition-all duration-300 ease-out pointer-events-none"
-            style={{
-              ...indicatorStyle,
-              background: isSpecial ? undefined : "linear-gradient(135deg,#6366f1,#8b5cf6)",
-              opacity: isSpecial ? 0 : 1,
-            }}
-          />
-
-          {PRIMARY.map((p) => (
+          {/* sliding highlight */}
+          {ind && isQuick && (
+            <span
+              className="absolute top-1 bottom-1 rounded-lg shadow-sm pointer-events-none transition-all duration-250 ease-out"
+              style={{
+                left: ind.left,
+                width: ind.width,
+                background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
+              }}
+            />
+          )}
+          {QUICK.map(p => (
             <button
-              key={p}
-              ref={(el) => { btnRefs.current[p] = el; }}
-              onClick={() => setDatePeriod(p)}
-              data-testid={`button-period-${p}`}
+              key={p.id}
+              ref={el => { btnRefs.current[p.id] = el; }}
+              onClick={() => setDatePeriod(p.id)}
+              data-testid={`button-period-${p.id}`}
               className={[
-                "relative z-10 px-3 py-1 rounded-lg text-xs font-medium transition-colors duration-200 whitespace-nowrap select-none",
-                datePeriod === p
+                "relative z-10 px-3 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap select-none transition-colors duration-150",
+                datePeriod === p.id
                   ? "text-white"
                   : "text-muted-foreground hover:text-foreground",
               ].join(" ")}
             >
-              {PERIOD_LABELS[p]}
+              <span className="hidden sm:inline">{p.label}</span>
+              <span className="inline sm:hidden">{p.short ?? p.label}</span>
             </button>
           ))}
         </div>
 
-        {/* Divider */}
-        <div className="h-5 w-px bg-border/60 shrink-0" />
+        {/* divider */}
+        <div className="h-5 w-px bg-border/50 shrink-0 hidden sm:block" />
 
-        {/* Month-Year button */}
+        {/* Month button */}
         <button
-          ref={(el) => { btnRefs.current["month_year"] = el; }}
+          ref={el => { btnRefs.current["month_year"] = el; }}
           onClick={() => setDatePeriod("month_year")}
           data-testid="button-period-month_year"
           className={[
-            "flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all duration-200 select-none",
+            "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold border transition-all duration-200 select-none",
             datePeriod === "month_year"
               ? "border-indigo-500 bg-indigo-500 text-white shadow-sm"
-              : "border-border/60 bg-muted/50 text-muted-foreground hover:border-indigo-300 hover:text-foreground hover:bg-muted",
+              : "border-border/60 bg-muted/40 text-muted-foreground hover:border-indigo-300 hover:text-foreground",
           ].join(" ")}
         >
           <CalendarRange className="h-3.5 w-3.5" />
           Month
-          <ChevronDown className="h-3 w-3 opacity-60" />
+          <ChevronRight className={`h-3 w-3 transition-transform duration-200 ${datePeriod === "month_year" ? "rotate-90" : ""}`} />
         </button>
 
-        {/* Custom Date button */}
+        {/* Custom button */}
         <button
-          ref={(el) => { btnRefs.current["custom"] = el; }}
+          ref={el => { btnRefs.current["custom"] = el; }}
           onClick={() => setDatePeriod("custom")}
           data-testid="button-period-custom"
           className={[
-            "flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-all duration-200 select-none",
+            "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-semibold border transition-all duration-200 select-none",
             datePeriod === "custom"
               ? "border-emerald-500 bg-emerald-500 text-white shadow-sm"
-              : "border-border/60 bg-muted/50 text-muted-foreground hover:border-emerald-300 hover:text-foreground hover:bg-muted",
+              : "border-border/60 bg-muted/40 text-muted-foreground hover:border-emerald-300 hover:text-foreground",
           ].join(" ")}
         >
           <CalendarDays className="h-3.5 w-3.5" />
-          Custom
-          <ChevronDown className="h-3 w-3 opacity-60" />
+          Custom Range
+          <ChevronRight className={`h-3 w-3 transition-transform duration-200 ${datePeriod === "custom" ? "rotate-90" : ""}`} />
         </button>
 
-        {/* Active range badge */}
+        {/* active range badge */}
         {rangeLabel && (
-          <div className="ml-auto flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 dark:bg-indigo-500/10 dark:border-indigo-500/30 px-2.5 py-1">
+          <div className="ml-auto flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-500/30 bg-indigo-50 dark:bg-indigo-500/10 px-2.5 py-1 shrink-0">
+            <Check className="h-3 w-3 text-indigo-500 shrink-0" />
             <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums">{rangeLabel}</span>
             <button
               onClick={() => setDatePeriod("all")}
-              className="rounded-full text-indigo-400 hover:text-indigo-600 transition-colors"
+              className="rounded-full text-indigo-400 hover:text-indigo-600 transition-colors ml-0.5"
+              title="Clear filter"
             >
               <X className="h-3 w-3" />
             </button>
@@ -241,51 +269,77 @@ export function DateFilterBar({
         )}
       </div>
 
-      {/* ── Expansion rows ───────────────────────────── */}
+      {/* ── expansion panel ──────────────────────── */}
+      {(datePeriod === "month_year" || datePeriod === "custom") && (
+        <div
+          className="border-t border-border/40 px-4 py-3"
+          style={{ background: "linear-gradient(135deg,hsl(var(--muted)/0.4),hsl(var(--muted)/0.2))" }}
+        >
+          {datePeriod === "month_year" && setMonthYear && (
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                <div className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
+                <span className="text-xs font-semibold text-muted-foreground">Select Month</span>
+              </div>
+              <Select value={monthYear || ""} onValueChange={setMonthYear}>
+                <SelectTrigger
+                  className="h-8 w-52 text-xs rounded-xl border-indigo-200 dark:border-indigo-500/30 bg-card focus:ring-indigo-500"
+                  data-testid="select-month-year"
+                >
+                  <SelectValue placeholder="Pick a month…" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl">
+                  {monthYearOptions.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-xs rounded-lg">
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
-      {/* Month-Year picker */}
-      {datePeriod === "month_year" && setMonthYear && (
-        <div className="flex items-center gap-2 animate-in slide-in-from-top-1 duration-200 pl-10">
-          <span className="text-xs text-muted-foreground font-medium shrink-0">Select month:</span>
-          <Select value={monthYear || ""} onValueChange={setMonthYear}>
-            <SelectTrigger
-              className="w-[200px] h-8 text-xs rounded-xl border-indigo-200 dark:border-indigo-500/30 focus:ring-indigo-500"
-              data-testid="select-month-year"
-            >
-              <SelectValue placeholder="Pick a month" />
-            </SelectTrigger>
-            <SelectContent className="rounded-xl">
-              {monthYearOptions.map(opt => (
-                <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-
-      {/* Custom date range inputs */}
-      {datePeriod === "custom" && (
-        <div className="flex items-center gap-2 animate-in slide-in-from-top-1 duration-200 pl-10 flex-wrap">
-          <span className="text-xs text-muted-foreground font-medium shrink-0">From:</span>
-          <Input
-            type="date"
-            value={customFromDate}
-            onChange={(e) => setCustomFromDate(e.target.value)}
-            className="h-8 w-36 text-xs rounded-xl border-emerald-200 dark:border-emerald-500/30 focus-visible:ring-emerald-500"
-            data-testid="input-date-from"
-          />
-          <div className="flex items-center gap-1 text-muted-foreground">
-            <div className="h-px w-3 bg-current opacity-40" />
-            <span className="text-xs font-medium">to</span>
-            <div className="h-px w-3 bg-current opacity-40" />
-          </div>
-          <Input
-            type="date"
-            value={customToDate}
-            onChange={(e) => setCustomToDate(e.target.value)}
-            className="h-8 w-36 text-xs rounded-xl border-emerald-200 dark:border-emerald-500/30 focus-visible:ring-emerald-500"
-            data-testid="input-date-to"
-          />
+          {datePeriod === "custom" && (
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <div className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span className="text-xs font-semibold text-muted-foreground">Date Range</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] text-muted-foreground font-medium pl-0.5">From</span>
+                  <Input
+                    type="date"
+                    value={customFromDate}
+                    onChange={e => setCustomFromDate(e.target.value)}
+                    className="h-8 w-40 text-xs rounded-xl border-emerald-200 dark:border-emerald-500/30 bg-card focus-visible:ring-emerald-500"
+                    data-testid="input-date-from"
+                  />
+                </div>
+                <div className="flex items-center self-end pb-2 gap-1 text-muted-foreground">
+                  <div className="h-px w-4 bg-current opacity-30" />
+                  <ChevronRight className="h-3.5 w-3.5 opacity-50" />
+                  <div className="h-px w-4 bg-current opacity-30" />
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[10px] text-muted-foreground font-medium pl-0.5">To</span>
+                  <Input
+                    type="date"
+                    value={customToDate}
+                    onChange={e => setCustomToDate(e.target.value)}
+                    className="h-8 w-40 text-xs rounded-xl border-emerald-200 dark:border-emerald-500/30 bg-card focus-visible:ring-emerald-500"
+                    data-testid="input-date-to"
+                  />
+                </div>
+                {customFromDate && customToDate && (
+                  <div className="self-end pb-1.5 flex items-center gap-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/20 px-2.5 py-1">
+                    <Check className="h-3 w-3 text-emerald-500" />
+                    <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">Applied</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
