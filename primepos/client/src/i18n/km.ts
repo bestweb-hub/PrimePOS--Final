@@ -61,6 +61,8 @@ export const km = {
     system: "ប្រព័ន្ធ",
     dashboard: "ផ្ទាំងគ្រប់គ្រង",
     coreSystem: "ប្រព័ន្ធស្នូល",
+    laboratory: "មន្ទីរពិសោធន៍",
+    diagnosisCentre: "មជ្ឈមណ្ឌលធ្វើរោគវិនិច្ឆ័យ",
     hrm: "ប្រព័ន្ធវត្តមាន",
     makePayment: "ធ្វើការបង់ប្រាក់ (POS)",
     opdManagement: "គ្រប់គ្រង OPD",

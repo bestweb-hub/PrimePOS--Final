@@ -61,6 +61,8 @@ export const zh = {
     system: "系统管理",
     dashboard: "仪表盘",
     coreSystem: "核心系统",
+    laboratory: "实验室",
+    diagnosisCentre: "诊断中心",
     hrm: "人事考勤",
     makePayment: "收银台 (POS)",
     opdManagement: "门诊管理",

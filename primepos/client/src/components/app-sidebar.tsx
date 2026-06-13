@@ -37,6 +37,8 @@ const mainItems = [
   { i18nKey: "sidebar.doctorManagement", url: "/doctors", icon: UserRound, iconColor: "text-teal-500" },
   { i18nKey: "sidebar.operationTheatre", url: "/operation-theatre", icon: Scissors, iconColor: "text-rose-600" },
   { i18nKey: "sidebar.maternity", url: "/maternity", icon: Heart, iconColor: "text-pink-500" },
+  { i18nKey: "sidebar.laboratory", url: "/laboratory", icon: FlaskConical, iconColor: "text-amber-500" },
+  { i18nKey: "sidebar.diagnosisCentre", url: "/diagnosis-centre", icon: Activity, iconColor: "text-rose-500" },
 ];
 
 const deviceItems = [

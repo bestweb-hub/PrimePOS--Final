@@ -94,6 +94,8 @@ export const en = {
     system: "System",
     dashboard: "Dashboard",
     coreSystem: "Core System",
+    laboratory: "Laboratory",
+    diagnosisCentre: "Diagnosis Centre",
     hrm: "HRM / Attendance",
     makePayment: "Make Payment (POS)",
     opdManagement: "OPD Management",
